@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+  body { margin: 0; background: #F6F6F8; }
+  ::-webkit-scrollbar { width: 10px; height: 10px; }
+  ::-webkit-scrollbar-thumb { background: #D7D8DD; border-radius: 6px; }
+</style>
+</helmet>
+<div style="display:flex;min-height:100vh;font-family:-apple-system,'Segoe UI',Helvetica,Arial,sans-serif;color:#16171B;background:#F6F6F8">
+
+  <!-- SIDEBAR -->
+  <div style="width:232px;flex:none;background:#FFFFFF;border-right:1px solid #E7E7EB;display:flex;flex-direction:column;position:sticky;top:0;height:100vh">
+    <div style="padding:24px 20px 20px;border-bottom:1px solid #EFEFF2">
+      <div style="font-size:20px;font-weight:800;letter-spacing:-0.02em">STACK</div>
+      <div style="font-size:11px;color:#8A8C94;margin-top:2px;letter-spacing:0.04em;text-transform:uppercase">Panel de operación</div>
+    </div>
+    <div style="flex:1;overflow:auto;padding:12px 12px">
+      <sc-for list="{{ navItems }}" as="item" hint-placeholder-count="6">
+        <div onClick="{{ item.onClick }}" style="display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:8px;cursor:pointer;margin-bottom:2px;font-size:14px;font-weight:600;color:{{ item.color }};background:{{ item.bg }}" style-hover="background:#F2F3F7">
+          <div style="width:8px;height:8px;border-radius:{{ item.shape }};background:{{ item.dotColor }};flex:none"></div>
+          <span>{{ item.label }}</span>
+        </div>
+      </sc-for>
+    </div>
+    <div style="padding:14px 20px;border-top:1px solid #EFEFF2;font-size:12px;color:#9496A0">
+      Panel de prueba local<br/>Sin autenticación
+    </div>
+  </div>
+
+  <!-- MAIN -->
+  <div style="flex:1;min-width:0;display:flex;flex-direction:column">
+
+    <!-- TOP BAR -->
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:16px;padding:20px 32px;background:#FFFFFF;border-bottom:1px solid #E7E7EB;flex-wrap:wrap">
+      <div>
+        <a href="#" style="font-size:12px;color:#6B6D76;text-decoration:none">← Volver al sitio</a>
+        <div style="font-size:22px;font-weight:800;letter-spacing:-0.01em;margin-top:4px">{{ sectionTitle }}</div>
+      </div>
+      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+        <sc-if value="{{ showSearch }}" hint-placeholder-val="{{ true }}">
+          <input value="{{ searchQuery }}" onChange="{{ onSearchChange }}" placeholder="Buscar por SKU, marca o modelo" style="width:260px;max-width:40vw;padding:10px 14px;border-radius:8px;border:1px solid #E1E2E7;font-size:13px;outline:none;background:#F9F9FB" />
+        </sc-if>
+        <sc-if value="{{ showPrimaryAction }}" hint-placeholder-val="{{ true }}">
+          <button style="padding:10px 16px;border-radius:8px;border:none;background:#3B5BFF;color:#fff;font-size:13px;font-weight:700;cursor:pointer;white-space:nowrap" style-hover="background:#2E49E0">{{ primaryActionLabel }}</button>
+        </sc-if>
+      </div>
+    </div>
+
+    <div style="padding:28px 32px 48px;flex:1;min-width:0">
+
+      <!-- KPI ROW -->
+      <div style="display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:14px;margin-bottom:28px">
+        <sc-for list="{{ kpis }}" as="kpi" hint-placeholder-count="5">
+          <div style="background:#FFFFFF;border:1px solid #E7E7EB;border-radius:12px;padding:16px 18px;min-width:0">
+            <div style="font-size:11px;font-weight:700;color:#8A8C94;text-transform:uppercase;letter-spacing:0.04em">{{ kpi.label }}</div>
+            <div style="font-size:24px;font-weight:800;margin-top:8px;letter-spacing:-0.01em">{{ kpi.value }}</div>
+            <div style="font-size:12px;color:{{ kpi.trendColor }};margin-top:4px;font-weight:600">{{ kpi.trend }}</div>
+          </div>
+        </sc-for>
+      </div>
+
+      <!-- INVENTARIO -->
+      <sc-if value="{{ isInventario }}" hint-placeholder-val="{{ false }}">
+        <div style="background:#FFFFFF;border:1px solid #E7E7EB;border-radius:12px;overflow:hidden">
+          <div style="overflow-x:auto">
+          <div style="min-width:720px">
+            <div style="display:grid;grid-template-columns:2fr 1fr 1fr 1fr 1fr 1.2fr;background:#FAFAFC;border-bottom:1px solid #E7E7EB">
+              <div style="padding:12px 20px;font-size:11px;font-weight:700;color:#8A8C94;text-transform:uppercase;letter-spacing:0.03em">Equipo</div>
+              <div style="padding:12px 16px;font-size:11px;font-weight:700;color:#8A8C94;text-transform:uppercase;letter-spacing:0.03em">Condición</div>
+              <div style="padding:12px 16px;font-size:11px;font-weight:700;color:#8A8C94;text-transform:uppercase;letter-spacing:0.03em">Estado</div>
+              <div style="padding:12px 16px;text-align:right;font-size:11px;font-weight:700;color:#8A8C94;text-transform:uppercase;letter-spacing:0.03em">Publicación</div>
+              <div style="padding:12px 16px;text-align:right;font-size:11px;font-weight:700;color:#8A8C94;text-transform:uppercase;letter-spacing:0.03em">Resultado</div>
+              <div style="padding:12px 20px;text-align:right;font-size:11px;font-weight:700;color:#8A8C94;text-transform:uppercase;letter-spacing:0.03em">Acciones</div>
+            </div>
+            <sc-for list="{{ filteredInventory }}" as="row" hint-placeholder-count="7">
+              <div style="display:grid;grid-template-columns:2fr 1fr 1fr 1fr 1fr 1.2fr;border-bottom:1px solid #F0F0F3;align-items:center">
+                <div style="padding:14px 20px">
+                  <div style="font-weight:700;color:{{ accentColor }}">{{ row.sku }}</div>
+                  <div style="font-size:12px;color:#6B6D76;margin-top:2px">{{ row.name }}</div>
+                </div>
+                <div style="padding:14px 16px">
+                  <span style="display:inline-block;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:700;background:{{ row.conditionBg }};color:{{ row.conditionColor }}">{{ row.condition }}</span>
+                </div>
+                <div style="padding:14px 16px">
+                  <span style="display:inline-block;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:700;background:{{ row.statusBg }};color:{{ row.statusColor }}">{{ row.status }}</span>
+                </div>
+                <div style="padding:14px 16px;text-align:right;font-weight:700">{{ row.price }}</div>
+                <div style="padding:14px 16px;text-align:right;color:#8A8C94">{{ row.result }}</div>
+                <div style="padding:14px 20px;text-align:right;white-space:nowrap">
+                  <a href="#" style="color:#3B5BFF;text-decoration:none;font-size:13px;font-weight:600">Editar</a>
+                  <span style="color:#D7D8DD;margin:0 6px">·</span>
+                  <a href="#" style="color:#3B5BFF;text-decoration:none;font-size:13px;font-weight:600">Reutilizar</a>
+                </div>
+              </div>
+            </sc-for>
+          </div>
+          </div>
+          <sc-if value="{{ noInventoryResults }}" hint-placeholder-val="{{ false }}">
+            <div style="padding:40px;text-align:center;color:#8A8C94;font-size:14px">No se encontraron equipos para "{{ searchQuery }}"</div>
+          </sc-if>
+        </div>
+      </sc-if>
+
+      <!-- PRECIOS CEX -->
+      <sc-if value="{{ isPrecios }}" hint-placeholder-val="{{ false }}">
+        <div style="background:#FFFFFF;border:1px solid #E7E7EB;border-radius:12px;overflow:hidden">
+          <div style="overflow-x:auto">
+          <div style="min-width:600px">
+            <div style="display:grid;grid-template-columns:2fr 1fr 1fr 1fr 1fr;background:#FAFAFC;border-bottom:1px solid #E7E7EB">
+              <div style="padding:12px 20px;font-size:11px;font-weight:700;color:#8A8C94;text-transform:uppercase;letter-spacing:0.03em">Modelo</div>
+              <div style="padding:12px 16px;text-align:right;font-size:11px;font-weight:700;color:#8A8C94;text-transform:uppercase;letter-spacing:0.03em">Precio CeX</div>
+              <div style="padding:12px 16px;text-align:right;font-size:11px;font-weight:700;color:#8A8C94;text-transform:uppercase;letter-spacing:0.03em">Nuestro precio</div>
+              <div style="padding:12px 16px;text-align:right;font-size:11px;font-weight:700;color:#8A8C94;text-transform:uppercase;letter-spacing:0.03em">Diferencia</div>
+              <div style="padding:12px 20px;text-align:right;font-size:11px;font-weight:700;color:#8A8C94;text-transform:uppercase;letter-spacing:0.03em">Actualizado</div>
+            </div>
+            <sc-for list="{{ precios }}" as="row" hint-placeholder-count="6">
+              <div style="display:grid;grid-template-columns:2fr 1fr 1fr 1fr 1fr;border-bottom:1px solid #F0F0F3;align-items:center">
+                <div style="padding:14px 20px;font-weight:600">{{ row.model }}</div>
+                <div style="padding:14px 16px;text-align:right;color:#6B6D76">{{ row.cex }}</div>
+                <div style="padding:14px 16px;text-align:right;font-weight:700">{{ row.ours }}</div>
+                <div style="padding:14px 16px;text-align:right;font-weight:700;color:{{ row.diffColor }}">{{ row.diff }}</div>
+                <div style="padding:14px 20px;text-align:right;color:#8A8C94;font-size:12px">{{ row.updated }}</div>
+              </div>
+            </sc-for>
+          </div>
+          </div>
+        </div>
+      </sc-if>
+
+      <!-- COTIZACIONES -->
+      <sc-if value="{{ isCotizaciones }}" hint-placeholder-val="{{ false }}">
+        <div style="display:flex;flex-direction:column;gap:10px">
+          <sc-for list="{{ cotizaciones }}" as="q" hint-placeholder-count="5">
+            <div style="background:#FFFFFF;border:1px solid #E7E7EB;border-radius:12px;padding:16px 20px;display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap">
+              <div style="min-width:0">
+                <div style="font-weight:700">{{ q.customer }} · <span style="color:#6B6D76;font-weight:500">{{ q.device }}</span></div>
+                <div style="font-size:12px;color:#8A8C94;margin-top:4px">{{ q.date }} · {{ q.channel }}</div>
+              </div>
+              <div style="display:flex;align-items:center;gap:14px;flex:none">
+                <div style="font-weight:800;font-size:16px">{{ q.amount }}</div>
+                <span style="padding:4px 12px;border-radius:999px;font-size:12px;font-weight:700;background:{{ q.statusBg }};color:{{ q.statusColor }}">{{ q.status }}</span>
+              </div>
+            </div>
+          </sc-for>
+        </div>
+      </sc-if>
+
+      <!-- CITAS -->
+      <sc-if value="{{ isCitas }}" hint-placeholder-val="{{ false }}">
+        <div style="display:flex;flex-direction:column;gap:10px">
+          <sc-for list="{{ citas }}" as="c" hint-placeholder-count="5">
+            <div style="background:#FFFFFF;border:1px solid #E7E7EB;border-radius:12px;padding:16px 20px;display:flex;align-items:center;gap:16px;flex-wrap:wrap">
+              <div style="width:56px;flex:none;text-align:center;border-right:1px solid #EFEFF2;padding-right:16px">
+                <div style="font-size:18px;font-weight:800">{{ c.time }}</div>
+                <div style="font-size:11px;color:#8A8C94">{{ c.day }}</div>
+              </div>
+              <div style="flex:1;min-width:0">
+                <div style="font-weight:700">{{ c.customer }}</div>
+                <div style="font-size:12px;color:#6B6D76;margin-top:2px">{{ c.reason }}</div>
+              </div>
+              <span style="padding:4px 12px;border-radius:999px;font-size:12px;font-weight:700;background:{{ c.statusBg }};color:{{ c.statusColor }};flex:none">{{ c.status }}</span>
+            </div>
+          </sc-for>
+        </div>
+      </sc-if>
+
+      <!-- CONFIGURACIÓN -->
+      <sc-if value="{{ isConfig }}" hint-placeholder-val="{{ false }}">
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px">
+          <sc-for list="{{ configSections }}" as="sec" hint-placeholder-count="4">
+            <div style="background:#FFFFFF;border:1px solid #E7E7EB;border-radius:12px;padding:20px">
+              <div style="font-weight:800;font-size:14px;margin-bottom:12px">{{ sec.title }}</div>
+              <sc-for list="{{ sec.rows }}" as="r" hint-placeholder-count="3">
+                <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 0;border-top:1px solid #F3F3F5">
+                  <div>
+                    <div style="font-size:13px;font-weight:600">{{ r.label }}</div>
+                    <sc-if value="{{ r.hint }}" hint-placeholder-val="{{ false }}"><div style="font-size:12px;color:#8A8C94;margin-top:2px">{{ r.hint }}</div></sc-if>
+                  </div>
+                  <div style="width:38px;height:22px;border-radius:999px;background:{{ r.toggleBg }};flex:none;position:relative">
+                    <div style="width:16px;height:16px;border-radius:50%;background:#fff;position:absolute;top:3px;left:{{ r.knobLeft }}"></div>
+                  </div>
+                </div>
+              </sc-for>
+            </div>
+          </sc-for>
+        </div>
+      </sc-if>
+
+      <!-- EVENTOS -->
+      <sc-if value="{{ isEventos }}" hint-placeholder-val="{{ false }}">
+        <div style="background:#FFFFFF;border:1px solid #E7E7EB;border-radius:12px;padding:8px 20px">
+          <sc-for list="{{ eventos }}" as="e" hint-placeholder-count="6">
+            <div style="display:flex;gap:14px;padding:14px 0;border-top:1px solid #F3F3F5">
+              <div style="width:8px;height:8px;border-radius:50%;background:{{ e.dotColor }};margin-top:6px;flex:none"></div>
+              <div style="flex:1;min-width:0">
+                <div style="font-size:13px;font-weight:600">{{ e.text }}</div>
+                <div style="font-size:12px;color:#8A8C94;margin-top:2px">{{ e.time }}</div>
+              </div>
+            </div>
+          </sc-for>
+        </div>
+      </sc-if>
+
+    </div>
+  </div>
+</div>
+
+</x-dc>
+<script type="text/x-dc" data-dc-script>
+const ACCENT = '#3B5BFF';
+
+const SECTIONS = [
+  { key: 'inventario', label: 'Inventario' },
+  { key: 'precios', label: 'Precios CeX' },
+  { key: 'cotizaciones', label: 'Cotizaciones' },
+  { key: 'citas', label: 'Citas' },
+  { key: 'config', label: 'Configuración' },
+  { key: 'eventos', label: 'Eventos' },
+];
+
+const INVENTORY = [
+  { sku: 'STK000001', name: 'Apple MacBook Pro 13"', condition: 'B', status: 'Stock', price: '$12,490', result: '—' },
+  { sku: 'STK000002', name: 'Dell Laptop ultraligera', condition: 'B', status: 'Publicado', price: '$8,990', result: '—' },
+  { sku: 'STK000003', name: 'Apple MacBook Air', condition: 'A', status: 'Stock', price: '$10,490', result: '—' },
+  { sku: 'STK000004', name: 'Lenovo Laptop profesional', condition: 'B', status: 'Vendido', price: '$11,990', result: '+$1,200' },
+  { sku: 'STK000005', name: 'Apple iPhone Pro', condition: 'B', status: 'Stock', price: '$16,490', result: '—' },
+  { sku: 'STK000006', name: 'Apple iPhone 15', condition: 'A', status: 'Publicado', price: '$11,990', result: '—' },
+  { sku: 'STK000007', name: 'Apple iPhone 14', condition: 'C', status: 'Stock', price: '$8,990', result: '—' },
+];
+
+const CONDITION_STYLE = {
+  A: { bg: '#E7F8F0', color: '#15A36B' },
+  B: { bg: '#EEF1FF', color: '#3B5BFF' },
+  C: { bg: '#FFF4E0', color: '#B5790A' },
+};
+const STATUS_STYLE = {
+  Stock: { bg: '#F1F1F4', color: '#6B6D76' },
+  Publicado: { bg: '#EEF1FF', color: '#3B5BFF' },
+  Vendido: { bg: '#E7F8F0', color: '#15A36B' },
+};
+
+const PRECIOS = [
+  { model: 'Apple MacBook Pro 13"', cex: '$13,200', ours: '$12,490', diff: '-$710', diffColor: '#D23B3B', updated: 'Hace 2 h' },
+  { model: 'Apple MacBook Air', cex: '$10,100', ours: '$10,490', diff: '+$390', diffColor: '#15A36B', updated: 'Hace 2 h' },
+  { model: 'Apple iPhone 15', cex: '$12,300', ours: '$11,990', diff: '-$310', diffColor: '#D23B3B', updated: 'Hoy 09:40' },
+  { model: 'Apple iPhone 14', cex: '$9,050', ours: '$8,990', diff: '-$60', diffColor: '#D23B3B', updated: 'Hoy 09:40' },
+  { model: 'Dell Laptop ultraligera', cex: '$8,700', ours: '$8,990', diff: '+$290', diffColor: '#15A36B', updated: 'Ayer' },
+  { model: 'Lenovo Laptop profesional', cex: '$11,500', ours: '$11,990', diff: '+$490', diffColor: '#15A36B', updated: 'Ayer' },
+];
+
+const COTIZ_STATUS = {
+  Pendiente: { bg: '#FFF4E0', color: '#B5790A' },
+  Aceptada: { bg: '#E7F8F0', color: '#15A36B' },
+  Rechazada: { bg: '#FDEAEA', color: '#D23B3B' },
+};
+const COTIZACIONES = [
+  { customer: 'Marcos Peralta', device: 'MacBook Pro 14" 2021', date: 'Hoy 10:12', channel: 'Web', amount: '$9,800', status: 'Pendiente' },
+  { customer: 'Julia Fonseca', device: 'iPhone 13 Pro', date: 'Hoy 08:50', channel: 'Tienda', amount: '$4,200', status: 'Pendiente' },
+  { customer: 'Ramiro Ibáñez', device: 'Dell XPS 13', date: 'Ayer 17:30', channel: 'Web', amount: '$5,600', status: 'Aceptada' },
+  { customer: 'Carla Núñez', device: 'iPad Air 2020', date: 'Ayer 15:05', channel: 'Web', amount: '$2,900', status: 'Rechazada' },
+  { customer: 'Tomás Vega', device: 'iPhone 12', date: 'Hace 2 días', channel: 'Tienda', amount: '$3,100', status: 'Aceptada' },
+];
+
+const CITA_STATUS = {
+  Confirmada: { bg: '#E7F8F0', color: '#15A36B' },
+  'Por confirmar': { bg: '#FFF4E0', color: '#B5790A' },
+};
+const CITAS = [
+  { time: '10:00', day: 'Hoy', customer: 'Marcos Peralta', reason: 'Entrega de MacBook Pro', status: 'Confirmada' },
+  { time: '11:30', day: 'Hoy', customer: 'Julia Fonseca', reason: 'Evaluación iPhone 13 Pro', status: 'Confirmada' },
+  { time: '14:00', day: 'Hoy', customer: 'Nico Salas', reason: 'Trade-in Dell XPS', status: 'Por confirmar' },
+  { time: '09:15', day: 'Mañana', customer: 'Ramiro Ibáñez', reason: 'Retiro de equipo vendido', status: 'Confirmada' },
+  { time: '16:45', day: 'Mañana', customer: 'Carla Núñez', reason: 'Evaluación iPad Air', status: 'Por confirmar' },
+];
+
+const EVENTOS = [
+  { text: 'Se publicó STK000002 — Dell Laptop ultraligera', time: 'Hace 12 min', dotColor: '#3B5BFF' },
+  { text: 'Cotización aceptada — Ramiro Ibáñez, $5,600', time: 'Hace 1 h', dotColor: '#15A36B' },
+  { text: 'Nueva cita agendada — Nico Salas', time: 'Hace 2 h', dotColor: '#8A8C94' },
+  { text: 'STK000004 marcado como Vendido (+$1,200)', time: 'Hace 3 h', dotColor: '#15A36B' },
+  { text: 'Precio CeX actualizado para 6 modelos', time: 'Hoy 09:40', dotColor: '#8A8C94' },
+  { text: 'Cotización rechazada — Carla Núñez', time: 'Ayer', dotColor: '#D23B3B' },
+];
+
+class Component extends DCLogic {
+  state = { section: 'inventario', search: '' };
+
+  renderVals() {
+    const section = this.state.section;
+    const search = this.state.search;
+
+    const navItems = SECTIONS.map(s => {
+      const active = s.key === section;
+      return {
+        label: s.label,
+        onClick: () => this.setState({ section: s.key, search: '' }),
+        color: active ? ACCENT : '#44474F',
+        bg: active ? '#EEF1FF' : 'transparent',
+        shape: '50%',
+        dotColor: active ? ACCENT : '#D7D8DD',
+      };
+    });
+
+    const filteredInventory = INVENTORY
+      .filter(r => !search || (r.sku + ' ' + r.name).toLowerCase().includes(search.toLowerCase()))
+      .map(r => ({
+        ...r,
+        conditionBg: CONDITION_STYLE[r.condition].bg,
+        conditionColor: CONDITION_STYLE[r.condition].color,
+        statusBg: STATUS_STYLE[r.status].bg,
+        statusColor: STATUS_STYLE[r.status].color,
+      }));
+
+    const cotizaciones = COTIZACIONES.map(q => ({
+      ...q,
+      statusBg: COTIZ_STATUS[q.status].bg,
+      statusColor: COTIZ_STATUS[q.status].color,
+    }));
+
+    const citas = CITAS.map(c => ({
+      ...c,
+      statusBg: CITA_STATUS[c.status].bg,
+      statusColor: CITA_STATUS[c.status].color,
+    }));
+
+    const titles = {
+      inventario: 'Inventario',
+      precios: 'Precios CeX',
+      cotizaciones: 'Cotizaciones',
+      citas: 'Citas',
+      config: 'Configuración',
+      eventos: 'Eventos',
+    };
+
+    const primaryActions = {
+      inventario: 'Dar de alta equipo',
+      precios: 'Sincronizar precios',
+      cotizaciones: 'Nueva cotización',
+      citas: 'Agendar cita',
+    };
+
+    const configSections = [
+      { title: 'Notificaciones', rows: [
+        { label: 'Avisar nuevas cotizaciones', hint: 'Por email y panel', toggleBg: ACCENT, knobLeft: '19px' },
+        { label: 'Recordatorio de citas', hint: '1 hora antes', toggleBg: ACCENT, knobLeft: '19px' },
+        { label: 'Alertas de stock bajo', hint: null, toggleBg: '#D7D8DD', knobLeft: '3px' },
+      ]},
+      { title: 'Precios', rows: [
+        { label: 'Sincronización automática con CeX', hint: 'Cada 6 horas', toggleBg: ACCENT, knobLeft: '19px' },
+        { label: 'Ajuste manual permitido', hint: null, toggleBg: ACCENT, knobLeft: '19px' },
+      ]},
+      { title: 'Tienda', rows: [
+        { label: 'Publicación automática', hint: 'Al dar de alta un equipo', toggleBg: '#D7D8DD', knobLeft: '3px' },
+        { label: 'Mostrar condición al cliente', hint: null, toggleBg: ACCENT, knobLeft: '19px' },
+      ]},
+      { title: 'Cuenta', rows: [
+        { label: 'Modo prueba local', hint: 'Sin autenticación', toggleBg: ACCENT, knobLeft: '19px' },
+      ]},
+    ];
+
+    return {
+      sectionTitle: titles[section],
+      navItems,
+      accentColor: ACCENT,
+      showSearch: section === 'inventario',
+      showPrimaryAction: !!primaryActions[section],
+      primaryActionLabel: primaryActions[section] || '',
+      searchQuery: search,
+      onSearchChange: e => this.setState({ search: e.target.value }),
+
+      kpis: [
+        { label: 'Equipos en stock', value: '42', trend: '+5 esta semana', trendColor: '#15A36B' },
+        { label: 'Ventas semana', value: '$68,400', trend: '+12% vs anterior', trendColor: '#15A36B' },
+        { label: 'Cotizaciones pendientes', value: '7', trend: '2 vencen hoy', trendColor: '#B5790A' },
+        { label: 'Citas de hoy', value: '3', trend: '1 por confirmar', trendColor: '#B5790A' },
+        { label: 'Margen promedio', value: '18.4%', trend: '+1.1 pts', trendColor: '#15A36B' },
+      ],
+
+      isInventario: section === 'inventario',
+      filteredInventory,
+      noInventoryResults: section === 'inventario' && filteredInventory.length === 0,
+
+      isPrecios: section === 'precios',
+      precios: PRECIOS,
+
+      isCotizaciones: section === 'cotizaciones',
+      cotizaciones,
+
+      isCitas: section === 'citas',
+      citas,
+
+      isConfig: section === 'config',
+      configSections,
+
+      isEventos: section === 'eventos',
+      eventos: EVENTOS,
+    };
+  }
+}
+
+</script>
+</body>
+</html>

@@ -1,0 +1,14 @@
+preview-*.png
+.env
+.env.*
+!.env.example
+.stack-data/
+node_modules/
+test-results/
+tmp/
+.agents/
+skills-lock.json
+**/.thumbnail
+.next/
+.vercel/
+*.tsbuildinfo

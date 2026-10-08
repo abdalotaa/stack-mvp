@@ -1,0 +1,16 @@
+{
+  "name": "stack-mvp",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "next dev --hostname 127.0.0.1 --port 4173",
+    "build": "next build",
+    "start": "next start --hostname 127.0.0.1 --port 4173",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test tests/*.test.ts",
+    "test:next": "node --test tests/next-smoke.ts"
+  },
+  "dependencies": { "next": "16.4.0", "react": "19.3.0", "react-dom": "19.3.0", "lucide": "0.468.0" },
+  "devDependencies": { "typescript": "^5.9.3", "@types/node": "^22.0.0", "@types/react": "^19.0.0", "@types/react-dom": "^19.0.0", "tailwindcss": "4.3.3", "@tailwindcss/postcss": "4.3.3" },
+  "engines": { "node": ">=22.18.0" }
+}

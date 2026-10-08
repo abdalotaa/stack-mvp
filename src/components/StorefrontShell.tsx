@@ -1,0 +1,33 @@
+import type { ReactNode } from 'react';
+
+// React renders the shell and the interaction module renders inside view mounts.
+export default function StorefrontShell({ children }: { children?: ReactNode }) {
+  return <>
+
+  <a className="skip-link" href="#page">Saltar al contenido</a>
+  <aside className="proposal-bar" aria-label="Seleccionar propuesta">
+    <span className="review-label">STACK <span>/ Propuestas de landing</span></span>
+    <div className="proposal-tabs" role="tablist" aria-label="Propuestas">
+      <button role="tab" data-theme="premium">01 Premium</button>
+      <button role="tab" data-theme="catalogo">02 Catálogo</button>
+      <button role="tab" data-theme="circular">03 Circular</button>
+      <button role="tab" data-theme="transparencia">04 Transparencia</button>
+    </div>
+    <span className="mock-label">MOCK · Datos ilustrativos</span>
+  </aside>
+  <header className="site-header">
+    <a className="logo" href="#" aria-label="STACK inicio">STACK<span>TECNOLOGÍA PREMIUM</span></a>
+    <nav aria-label="Principal"><a href="#equipos">Comprar</a><button data-sell>Vender mi equipo</button><a href="#trade-in">Trade In</a><a href="#proceso">Cómo funciona</a></nav>
+    <div className="header-tools"><button className="icon-button" id="search-toggle" title="Buscar equipos" aria-label="Buscar equipos"><i data-lucide="search"></i></button><button className="icon-button header-account" data-sell title="Cotizar mi equipo" aria-label="Cotizar mi equipo"><i data-lucide="user-round"></i></button><button className="header-quote" data-sell>Cotizar mi equipo</button><button className="icon-button mobile-menu" id="menu-toggle" title="Abrir menú" aria-label="Abrir menú" aria-expanded={false}><i data-lucide="menu"></i></button></div>
+  </header>
+  <main id="page">{children}</main>
+  <main id="quote-page" hidden={true}></main>
+  <main id="product-page" hidden={true}></main>
+  <main id="admin-page" hidden={true}></main>
+  <main id="legal-page" hidden={true}></main>
+  <footer><a className="logo" href="/">STACK<span>TECNOLOGÍA PREMIUM</span></a><p>Buenas historias. Mejores equipos.</p><a href="https://www.facebook.com/p/STACK-Tecnolog%C3%ADa-premium-61588497751779/" target="_blank" rel="noreferrer">Encuéntranos en Facebook <i data-lucide="arrow-up-right"></i></a><small>Concepto visual · Inventario, precios y condiciones de ejemplo.</small></footer>
+  <dialog id="modal"><button className="icon-button close" aria-label="Cerrar"><i data-lucide="x"></i></button><div id="modal-content"></div></dialog>
+  <div className="site-legal"><a href="#privacidad">Privacidad y condiciones</a></div>
+
+  </>;
+}

@@ -1,0 +1,151 @@
+:root {
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-settle: cubic-bezier(0.32, 0.72, 0, 1);
+  view-transition-name: none;
+}
+
+/* Keep the selector live while only the proposal content crossfades. */
+.proposal-tabs {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+  --selected-tab: 0;
+}
+
+.proposal-tabs::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0 auto 0 0;
+  width: calc((100% - 12px) / 4);
+  border-radius: 4px;
+  background: #fff;
+  transform: translateX(calc(var(--selected-tab) * (100% + 4px)));
+  transition: transform 280ms var(--ease-settle);
+}
+
+.proposal-tabs button[aria-selected=true] { background: transparent; }
+.proposal-tabs button { transition: color 180ms ease, transform 140ms var(--ease-out); }
+.switching-proposal #page { view-transition-name: proposal; }
+::view-transition-group(proposal) { animation-duration: 240ms; }
+::view-transition-old(proposal),
+::view-transition-new(proposal) { animation-duration: 240ms; animation-timing-function: ease; }
+::view-transition { pointer-events: none; }
+
+.primary, .secondary, .icon-button,
+.product-bottom button, .filters button,
+.categories > a, .categories > button {
+  transition: transform 140ms var(--ease-out), background-color 180ms ease,
+    color 180ms ease, border-color 180ms ease;
+}
+
+.primary:active, .secondary:active, .icon-button:active,
+.proposal-tabs button:active, .product-image:active,
+.product-bottom button:active, .filters button:active,
+.categories > a:active, .categories > button:active { transform: scale(.97); }
+
+.primary > svg, .secondary > svg, .product-bottom button > svg,
+.section-heading > a > svg { transition: transform 200ms var(--ease-out); }
+.product-image { transition: transform 140ms var(--ease-out); }
+.product-image img { transition: transform 280ms var(--ease-out); }
+.product-image:hover img { transform: none; }
+.image-arrow { transition: transform 220ms var(--ease-out); }
+.faq summary > svg { transition: transform 200ms var(--ease-out); }
+
+@media (hover: hover) and (pointer: fine) {
+  .primary:hover > svg, .secondary:hover > svg,
+  .product-bottom button:hover > svg, .section-heading > a:hover > svg {
+    transform: translateX(3px);
+  }
+  .product-image:hover img { transform: scale(1.025); }
+  .product-image:hover .image-arrow { transform: translate(2px, -2px); }
+  .categories > a:hover, .categories > button:hover { transform: translateY(-2px); }
+}
+
+[data-reveal] {
+  transition: opacity 300ms var(--ease-out), transform 300ms var(--ease-out);
+}
+[data-reveal=pending] { opacity: 0; transform: translateY(10px); }
+[data-reveal=visible] { opacity: 1; transform: none; }
+
+dialog {
+  opacity: 0;
+  transform: translateY(10px) scale(.98);
+  transform-origin: center;
+  transition: opacity 160ms ease, transform 180ms var(--ease-out),
+    display 180ms allow-discrete, overlay 180ms allow-discrete;
+}
+dialog[open] {
+  opacity: 1;
+  transform: none;
+  transition: opacity 220ms ease, transform 260ms var(--ease-settle),
+    display 260ms allow-discrete, overlay 260ms allow-discrete;
+}
+dialog::backdrop {
+  opacity: 0;
+  transition: opacity 180ms ease, display 180ms allow-discrete,
+    overlay 180ms allow-discrete;
+}
+dialog[open]::backdrop { opacity: 1; }
+
+@starting-style {
+  dialog[open] { opacity: 0; transform: translateY(10px) scale(.98); }
+  dialog[open]::backdrop { opacity: 0; }
+}
+
+@media (max-width: 760px) {
+  .proposal-tabs { gap: 4px; }
+  .proposal-tabs button { padding-inline: 4px; }
+  .site-header nav {
+    display: none;
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 78px;
+    padding: 22px 6%;
+    background: #fffffff5;
+    border-bottom: 1px solid var(--line);
+    backdrop-filter: blur(16px);
+    justify-content: space-between;
+    gap: 12px;
+    font-size: 12px;
+    opacity: 0;
+    transform: translateY(-6px);
+    transition: opacity 160ms ease, transform 180ms var(--ease-out),
+      display 180ms allow-discrete;
+  }
+  .site-header.menu-open nav { display: flex; opacity: 1; transform: none; }
+  @starting-style {
+    .site-header.menu-open nav { opacity: 0; transform: translateY(-6px); }
+  }
+}
+
+body[data-input=keyboard] .proposal-tabs::before,
+body[data-input=keyboard] .proposal-tabs button,
+body[data-input=keyboard] dialog,
+body[data-input=keyboard] dialog::backdrop,
+body[data-input=keyboard] .site-header nav { transition: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  [data-reveal] { opacity: 1; transform: none; }
+  .primary:active, .secondary:active, .icon-button:active,
+  .proposal-tabs button:active, .product-image:active,
+  .product-bottom button:active, .filters button:active,
+  .categories > a:active, .categories > button:active { transform: none; }
+  .product-image:hover img, .product-image:hover .image-arrow,
+  .primary:hover > svg, .secondary:hover > svg,
+  .product-bottom button:hover > svg, .section-heading > a:hover > svg,
+  .categories > a:hover, .categories > button:hover { transform: none; }
+  ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) {
+    animation: none !important;
+  }
+  dialog, dialog[open] { transform: none; }
+  @starting-style { dialog[open] { transform: none; } }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  dialog::backdrop { backdrop-filter: none; background: #111820cc; }
+  .site-header nav { background: #fff; backdrop-filter: none; }
+}

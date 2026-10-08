@@ -1,0 +1,43 @@
+import Head from 'next/head';
+import { useEffect, useRef, useState } from 'react';
+import type { PublicProduct } from '../types/inventory';
+import StorefrontShell from './StorefrontShell';
+
+export interface StorefrontProps { product?: PublicProduct | null; canonical?: string | null }
+
+export default function Storefront({ product, canonical }: StorefrontProps) {
+  const started = useRef(false);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    // A ref prevents duplicate event registration during Strict Mode's effect replay.
+    if (started.current) return;
+    started.current = true;
+    import('../runtime/mvp-runtime').then(({ initializeMVP }) => initializeMVP())
+      .catch((error: unknown) => { console.error('STACK initialization', error); setFailed(true); });
+  }, []);
+  const title = product ? `${product.modelo} ${product.sku} | STACK` : 'STACK | Compra y vende tecnología';
+  const description = product
+    ? `${product.modelo} · Grado ${product.clasificacion} · ${product.estado}. Precio $${product.precio_publicacion} MXN.`
+    : 'Cotiza tu equipo, agenda una visita y encuentra tecnología en STACK.';
+  const structuredData = product && canonical ? {
+    '@context': 'https://schema.org', '@type': 'Product', name: product.modelo,
+    sku: product.sku, image: product.imagenes,
+    offers: { '@type': 'Offer', price: product.precio_publicacion, priceCurrency: 'MXN',
+      availability: product.estado === 'Stock' ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock', url: canonical },
+  } : null;
+  return <>
+    <Head>
+      <title>{title}</title><meta name="description" content={description} />
+      <meta name="theme-color" content="#ffffff" />
+      <meta property="og:title" content={title} /><meta property="og:description" content={description} />
+      <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml" />
+      {canonical && <link rel="canonical" href={canonical} />}
+      {structuredData && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData).replace(/</g, '\\u003c') }} />}
+    </Head>
+    <StorefrontShell>
+      {product ? <article className="section-wrap"><h1>{product.modelo}</h1><p>{description}</p><p>{product.especificaciones?.resumen}</p><a href="/#equipos">Ver catálogo</a></article>
+        : <div className="mx-auto max-w-5xl px-6 py-20" role="status"><p className="text-sm font-medium text-stack-blue">STACK</p><h1 className="mt-3 text-3xl font-semibold">Compra y vende tecnología.</h1><p className="mt-4 text-gray-600">Cargando catálogo…</p></div>}
+    </StorefrontShell>
+    {failed && <div role="alert" className="fixed inset-x-4 bottom-4 z-50 rounded-xl bg-white p-6 shadow-lg"><p>No pudimos cargar STACK.</p><button className="mt-3 rounded-lg bg-stack-blue px-4 py-2 text-white" onClick={() => window.location.reload()}>Reintentar</button></div>}
+  </>;
+}
