@@ -1,0 +1,104 @@
+import C from './core.ts';
+import type { LocalDatabase } from '../types/runtime';
+
+const zone = 'America/Mexico_City';
+const escape = C.escape;
+export interface CalendarState { month: string; day: string; status: string; view?: 'week' | 'list'; appointmentId?: string | null; search?: string }
+export const appointmentStatuses = ['Agendada', 'Asistió', 'No asistió', 'Cancelada', 'Completada'];
+export function mexicoDate(value: string | number | Date = Date.now()): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(value));
+}
+const dateFromKey = (day: string) => new Date(`${day}T12:00:00Z`);
+const dateKey = (date: Date) => date.toISOString().slice(0, 10);
+const formatDate = (day: string, options: Intl.DateTimeFormatOptions) => dateFromKey(day).toLocaleDateString('es-MX', { timeZone: zone, ...options });
+export function shiftMonth(month: string, offset: number): string {
+  const [year, index] = month.split('-').map(Number);
+  return dateKey(new Date(Date.UTC(year, index - 1 + offset, 1, 12))).slice(0, 7);
+}
+export function monthDays(month: string): string[] {
+  const first = dateFromKey(`${month}-01`);
+  const offset = (first.getUTCDay() + 6) % 7;
+  return Array.from({ length: 42 }, (_, index) => dateKey(new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth(), 1 - offset + index, 12))));
+}
+export function calendarAppointments(data: LocalDatabase, status: string) {
+  return data.citas.filter(c => Number.isFinite(Date.parse(c.fecha_hora)) && (status === 'Todas' || normalizedStatus(c.estado_cita) === normalizedStatus(status)))
+    .sort((a, b) => Date.parse(a.fecha_hora) - Date.parse(b.fecha_hora))
+    .map(c => {
+      const quote = data.cotizaciones_leads.find(q => q.id === c.cotizacion_id);
+      const item = data.inventario.find(i => i.id === c.inventario_id);
+      return {
+        id: String(c.id), day: mexicoDate(c.fecha_hora), timestamp: Date.parse(c.fecha_hora),
+        time: new Date(c.fecha_hora).toLocaleTimeString('es-MX', { timeZone: zone, hour: '2-digit', minute: '2-digit', hour12: false }),
+        client: String(quote?.cliente_nombre || c.cliente_nombre || 'Cliente'),
+        product: String(quote?.equipo_modelo || item?.modelo || 'Cita en STACK'),
+        sku: String(item?.sku || ''), place: String(c.lugar || 'Lugar por confirmar'),
+        type: String(c.tipo || 'Venta a STACK'),
+        payment: c.tipo === 'Compra' ? 'Compra de inventario' : String(c.preferencia_recepcion_valor || 'Por confirmar'),
+        status: String(c.estado_cita || 'Agendada'),
+      };
+    });
+}
+export function normalizedStatus(status: string): string {
+  return ({ Programada: 'Agendada', No_Show: 'No asistió' })[status] || status;
+}
+const statusLabel = (status: string) => normalizedStatus(status) === 'Agendada' ? 'Programada' : normalizedStatus(status);
+const statusClass = (status: string) => ({ Agendada: 'scheduled', Asistió: 'attended', 'No asistió': 'missed', Cancelada: 'cancelled', Completada: 'completed' })[normalizedStatus(status)] || 'scheduled';
+const icon = (name: 'left' | 'right' | 'calendar' | 'list' | 'close' | 'search') => {
+  const paths = { left: '<path d="m14 6-6 6 6 6"/>', right: '<path d="m10 6 6 6-6 6"/>', calendar: '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M8 3v4m8-4v4M4 10h16"/>', list: '<path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/>', close: '<path d="m6 6 12 12M6 18 18 6"/>', search: '<circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/>' };
+  return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[name]}</svg>`;
+};
+export function shiftDay(day: string, offset: number): string {
+  const date = dateFromKey(day);
+  date.setUTCDate(date.getUTCDate() + offset);
+  return dateKey(date);
+}
+export function weekDays(day: string): string[] {
+  const first = shiftDay(day, -((dateFromKey(day).getUTCDay() + 6) % 7));
+  return Array.from({ length: 7 }, (_, index) => shiftDay(first, index));
+}
+type Appointment = ReturnType<typeof calendarAppointments>[number];
+const minuteOfDay = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5));
+const timeLabel = (minute: number) => `${String(Math.floor(minute / 60) % 24).padStart(2, '0')}:${String(minute % 60).padStart(2, '0')}`;
+export function appointmentLanes(appointments: Appointment[], duration: number) {
+  const result: { appointment: Appointment; lane: number; columns: number }[] = [];
+  let group: typeof result = [], end = -1, laneEnds: number[] = [];
+  const finish = () => { for (const item of group) item.columns = laneEnds.length; group = []; laneEnds = []; };
+  for (const appointment of appointments) {
+    const start = minuteOfDay(appointment.time);
+    if (start >= end) finish();
+    let lane = laneEnds.findIndex(value => value <= start);
+    if (lane < 0) lane = laneEnds.length;
+    laneEnds[lane] = start + duration;
+    const item = { appointment, lane, columns: 1 };
+    result.push(item); group.push(item); end = Math.max(end, start + duration);
+  }
+  finish();
+  return result;
+}
+export function renderAppointmentCalendar(data: LocalDatabase, state: CalendarState, busy = false): string {
+  const today = mexicoDate(), days = weekDays(state.day), view = state.view || 'week';
+  const all = calendarAppointments(data, state.status);
+  const search = (state.search || '').trim().toLocaleLowerCase('es-MX');
+  const appointments = all.filter(c => days.includes(c.day) && (!search || `${c.client} ${c.product} ${c.sku} ${c.place}`.toLocaleLowerCase('es-MX').includes(search)));
+  const duration = Math.max(10, Math.min(120, Number(data.config.duracion_cita) || 30));
+  const times = [...(data.config.horarios || []).map(minuteOfDay), ...appointments.map(c => minuteOfDay(c.time))].filter(Number.isFinite);
+  const start = Math.max(0, Math.floor(Math.min(540, ...times) / 60) * 60);
+  const end = Math.min(1440, Math.ceil(Math.max(1080, ...times.map(time => time + duration)) / 60) * 60);
+  const pixels = 2.6, height = (end - start) * pixels;
+  const range = `${formatDate(days[0], { day: 'numeric', month: 'short' })} — ${formatDate(days[6], { day: 'numeric', month: 'short', year: 'numeric' })}`;
+  const selected = all.find(c => c.id === state.appointmentId);
+  const nowTime = new Date().toLocaleTimeString('es-MX', { timeZone: zone, hour: '2-digit', minute: '2-digit', hour12: false });
+  const nowMinute = minuteOfDay(nowTime);
+  const counts = `${appointments.length} ${appointments.length === 1 ? 'cita' : 'citas'} esta semana`;
+  const eventLabel = (c: Appointment) => `${c.client}, ${c.product}, ${formatDate(c.day, { weekday: 'long', day: 'numeric', month: 'long' })}, ${c.time}, ${statusLabel(c.status)}`;
+  return `<section class="appointment-calendar week-calendar" aria-label="Agenda semanal de citas">
+    <div class="week-viewbar"><div class="week-view-switch" aria-label="Vista de citas"><button type="button" data-calendar-view="list" aria-pressed="${view === 'list'}">${icon('list')}Lista</button><button type="button" data-calendar-view="week" aria-pressed="${view === 'week'}">${icon('calendar')}Calendario</button></div><label class="week-search">${icon('search')}<input type="search" data-calendar-search aria-label="Buscar citas" placeholder="Buscar cliente o equipo…" value="${escape(state.search || '')}"></label></div>
+    <header class="week-toolbar"><div class="week-date-controls"><button type="button" class="week-icon-button" data-calendar-step="-7" aria-label="Semana anterior">${icon('left')}</button><label class="week-date-picker">${icon('calendar')}<input type="date" data-calendar-date aria-label="Elegir fecha de la agenda" value="${state.day}"></label><button type="button" class="week-icon-button" data-calendar-step="7" aria-label="Semana siguiente">${icon('right')}</button><button type="button" class="week-today" data-calendar-today>Hoy</button></div><p class="week-count"><strong>${appointments.length}</strong> ${appointments.length === 1 ? 'cita esta semana' : 'citas esta semana'}</p><select class="week-filter" data-calendar-filter aria-label="Filtrar citas por estado">${['Todas', ...appointmentStatuses].map(status => `<option value="${status}" ${state.status === status ? 'selected' : ''}>${status === 'Todas' ? 'Todos los estados' : statusLabel(status)}</option>`).join('')}</select></header>
+    <div class="week-range"><h2 id="calendar-month-title">${range}</h2><span>Ciudad de México · UTC−6</span></div>
+    <nav class="week-mobile-days" aria-label="Seleccionar día">${days.map(day => `<button type="button" data-calendar-day="${day}" aria-label="${formatDate(day, { weekday: 'long', day: 'numeric', month: 'long' })}" aria-pressed="${state.day === day}"><span>${formatDate(day, { weekday: 'short' })}</span><strong>${Number(day.slice(-2))}</strong>${appointments.some(c => c.day === day) ? '<i></i>' : ''}</button>`).join('')}</nav>
+    ${view === 'week' ? `<div class="week-scroll" tabindex="0" aria-label="Horarios de la semana"><div class="week-grid-header"><span class="week-zone">UTC−6</span>${days.map(day => `<button type="button" class="week-day-header ${day === today ? 'is-today' : ''} ${day === state.day ? 'is-selected' : ''}" data-calendar-day="${day}" aria-label="${formatDate(day, { weekday: 'long', day: 'numeric', month: 'long' })}" aria-pressed="${day === state.day}"><span>${formatDate(day, { weekday: 'short' })}</span><strong>${Number(day.slice(-2))}</strong></button>`).join('')}</div>
+      <div class="week-grid-body" style="height:${height}px"><div class="week-time-axis">${Array.from({ length: (end - start) / 60 + 1 }, (_, index) => `<time style="top:${index * 60 * pixels}px">${timeLabel(start + index * 60)}</time>`).join('')}</div>${days.map(day => `<div class="week-column ${day === state.day ? 'is-selected' : ''}" aria-label="${formatDate(day, { weekday: 'long', day: 'numeric', month: 'long' })}">${appointmentLanes(appointments.filter(c => c.day === day), duration).map(({ appointment: c, lane, columns }) => `<button type="button" data-calendar-appointment="${escape(c.id)}" class="week-event ${statusClass(c.status)} ${state.appointmentId === c.id ? 'is-selected' : ''}" aria-label="${escape(eventLabel(c))}" aria-expanded="${state.appointmentId === c.id}" style="top:${(minuteOfDay(c.time) - start) * pixels}px;height:${Math.min(duration, 1440 - minuteOfDay(c.time)) * pixels - 4}px;left:calc(${lane * 100 / columns}% + 4px);width:calc(${100 / columns}% - 8px)"><time>${c.time} – ${timeLabel(minuteOfDay(c.time) + duration)}</time><strong>${escape(c.client)}</strong><span class="week-event-product">${escape(c.product)}</span><span class="week-event-status">${statusLabel(c.status)}</span></button>`).join('')}${day === today && nowMinute >= start && nowMinute <= end ? `<div class="week-now" style="top:${(nowMinute - start) * pixels}px" aria-label="Hora actual ${nowTime}"><span>${nowTime}</span></div>` : ''}</div>`).join('')}</div></div>` : `<div class="week-list" aria-label="Lista de citas de la semana">${appointments.map(c => `<button type="button" data-calendar-appointment="${escape(c.id)}" class="week-list-row" aria-label="${escape(eventLabel(c))}"><span class="week-list-date">${formatDate(c.day, { weekday: 'short', day: 'numeric', month: 'short' })}<time>${c.time}</time></span><span><strong>${escape(c.client)}</strong><small>${escape(c.product)} · ${escape(c.place)}</small></span><span class="week-list-status ${statusClass(c.status)}">${statusLabel(c.status)}</span>${icon('right')}</button>`).join('') || `<div class="week-empty"><h3>No hay citas en esta semana</h3><p>Prueba otra fecha o cambia los filtros.</p></div>`}</div>`}
+    <footer class="week-footer"><span>${counts}</span><span>${duration} min por cita</span></footer>
+    ${selected ? `<section class="week-detail" aria-labelledby="appointment-detail-title"><header><div><span>${formatDate(selected.day, { weekday: 'long', day: 'numeric', month: 'long' })} · ${selected.time}</span><h3 id="appointment-detail-title" tabindex="-1">${escape(selected.client)}</h3></div><button type="button" class="week-icon-button" data-calendar-close aria-label="Cerrar detalle de cita">${icon('close')}</button></header><div class="week-detail-body"><dl><div><dt>Equipo</dt><dd>${escape(selected.product)} ${escape(selected.sku)}</dd></div><div><dt>Lugar</dt><dd>${escape(selected.place)}</dd></div><div><dt>Operación</dt><dd>${escape(selected.type)}</dd></div><div><dt>Recepción del valor</dt><dd>${escape(selected.payment)}</dd></div></dl><form data-appointment="${escape(selected.id)}"><label>Estado de la cita<select name="estado_cita" ${busy ? 'disabled' : ''}>${appointmentStatuses.map(status => `<option value="${status}" ${normalizedStatus(selected.status) === status ? 'selected' : ''}>${statusLabel(status)}</option>`).join('')}</select></label><button class="primary" ${busy ? 'disabled' : ''}>Guardar estado</button></form></div><p>Al cancelar, revisa y libera el apartado en Inventario si corresponde.</p></section>` : ''}
+  </section>`;
+}

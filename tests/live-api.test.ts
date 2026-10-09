@@ -21,6 +21,9 @@ test('API filtra inventario, verifica administradores y protege cotizaciones', a
       if (req.headers.authorization === 'Bearer expired-test') { res.statusCode = 401; return send({ message: 'Expired session' }); }
       return send({ id: req.headers.authorization === 'Bearer admin-test' ? 'admin-id' : 'other-id' });
     }
+    if (req.url === '/rest/v1/cotizaciones_leads' && req.method === 'POST') {
+      assert.ok(['Pendiente','Aceptada_Cita','Rechazada','Expirada'].includes(value.estado_cotizacion), 'La solicitud debe usar un estado permitido por el diccionario');
+    }
     if ((req.url || '').startsWith('/rest/v1/configuracion_stack')) return send([{ valor: { ...C.defaults, legal_aprobado: true, privacidad: 'Texto de prueba', version_privacidad: 'prueba' } }]);
     if ((req.url || '').startsWith('/rest/v1/inventario')) {
       assert.equal(req.headers.apikey, 'fake-public-key');
@@ -117,7 +120,7 @@ test('API filtra inventario, verifica administradores y protege cotizaciones', a
     const noReference = await noReferenceResponse.json();
     assert.equal(noReference.monto_oferta_preliminar, null);
     assert.ok(noReference.sin_precio);
-    assert.equal(writes.find(row => row.equipo_modelo === 'Modelo sin referencia')?.estado_cotizacion, 'Sin oferta');
+    assert.equal(writes.find(row => row.equipo_modelo === 'Modelo sin referencia')?.estado_cotizacion, 'Pendiente');
     assert.equal((await post(`/api/cotizaciones/${quote.id}/respuesta`, { estado_cotizacion: 'Rechazada', access: 'x'.repeat(64) })).status, 403);
     assert.equal((await post(`/api/cotizaciones/${quote.id}/respuesta`, { estado_cotizacion: 'Rechazada', access: quote.access })).status, 200);
     await post('/api/eventos', { tipo_evento: 'producto_visto', datos_evento: { sku: 'STK000123', cliente_nombre: 'No registrar', cliente_whatsapp: '5500000000' }, origen_dispositivo: 'Móvil' });
