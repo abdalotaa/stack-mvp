@@ -3,18 +3,18 @@ import { useEffect, useRef, useState } from 'react';
 import type { PublicProduct } from '../types/inventory';
 import StorefrontShell from './StorefrontShell';
 
-export interface StorefrontProps { product?: PublicProduct | null; canonical?: string | null }
+export interface StorefrontProps { product?: PublicProduct | null; canonical?: string | null; demo?: boolean }
 
-export default function Storefront({ product, canonical }: StorefrontProps) {
+export default function Storefront({ product, canonical, demo = false }: StorefrontProps) {
   const started = useRef(false);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
     // A ref prevents duplicate event registration during Strict Mode's effect replay.
     if (started.current) return;
     started.current = true;
-    import('../runtime/mvp-runtime').then(({ initializeMVP }) => initializeMVP())
+    import('../runtime/mvp-runtime').then(({ initializeMVP }) => initializeMVP({ demo }))
       .catch((error: unknown) => { console.error('STACK initialization', error); setFailed(true); });
-  }, []);
+  }, [demo]);
   const title = product ? `${product.modelo} ${product.sku} | STACK` : 'STACK | Compra y vende tecnología';
   const description = product
     ? `${product.modelo} · Grado ${product.clasificacion} · ${product.estado}. Precio $${product.precio_publicacion} MXN.`
@@ -28,6 +28,7 @@ export default function Storefront({ product, canonical }: StorefrontProps) {
   return <>
     <Head>
       <title>{title}</title><meta name="description" content={description} />
+      {demo && <meta name="robots" content="noindex, nofollow" />}
       <meta name="theme-color" content="#ffffff" />
       <meta property="og:title" content={title} /><meta property="og:description" content={description} />
       <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml" />

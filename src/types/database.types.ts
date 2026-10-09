@@ -1,0 +1,128 @@
+// Contract for STACK_ACTIVAR_SUPABASE.sql, based on the approved schema screenshot.
+// NOT generated from the live database. Verify defaults, generated columns and FK names
+// before activation, then replace with `supabase gen types typescript` output.
+// UUID and timestamp defaults are established by the activation SQL.
+export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[];
+type NullableKeys<R> = { [K in keyof R]: null extends R[K] ? K : never }[keyof R];
+type Table<R, Defaults extends keyof R = never> = {
+  Row: R;
+  Insert: Omit<R, NullableKeys<R> | Defaults> & Partial<Pick<R, NullableKeys<R> | Defaults>>;
+  Update: Partial<R>;
+  Relationships: []; // Relationship names require verification against actual DDL.
+};
+export interface Database {
+  public: {
+    Tables: {
+      inventario: Table<{
+        id: string;
+        sku: string | null;
+        marca: string;
+        familia: string;
+        subfamilia: string | null;
+        modelo: string;
+        clasificacion: string | null;
+        estetica_score: number | null;
+        especificaciones: Json | null;
+        imei: string | null;
+        numero_serie: string | null;
+        bateria_porcentaje: number | null;
+        bateria_ciclos: number | null;
+        accesorios_incluidos: Json | null;
+        imagenes: string[] | null;
+        estado: string | null;
+        costo: number | null;
+        fecha_compra: string | null;
+        proveedor_origen: string | null;
+        forma_pago_compra: string | null;
+        origen: string | null;
+        precio_publicacion: number;
+        precio_final_venta: number | null;
+        comprador: string | null;
+        forma_pago_venta: string | null;
+        fecha_venta: string | null;
+        utilidad_calculada: number | null;
+        margen_calculado: number | null;
+        dias_en_inventario: number | null;
+        created_at: string | null;
+        updated_at: string | null;
+        descripcion_estetica: string | null;
+        garantia: string | null;
+        precio_minimo: number | null;
+        destacado: boolean;
+        etiqueta_comercial: string | null;
+        mostrar_vendido: boolean;
+      }, 'id' | 'destacado' | 'mostrar_vendido'>;
+      precios_referencia: Table<{
+        id: string;
+        marca: string;
+        modelo: string;
+        capacidad: string | null;
+        clasificacion: string | null;
+        precio_referencia: number;
+        ultima_actualizacion: string | null;
+        precio_venta_estimado: number | null;
+      }, 'id'>;
+      cotizaciones_leads: Table<{
+        id: string;
+        cliente_nombre: string;
+        cliente_whatsapp: string;
+        equipo_marca: string;
+        equipo_familia: string | null;
+        equipo_modelo: string;
+        clasificacion_declarada: string | null;
+        especificaciones_declaradas: Json | null;
+        accesorios_declarados: string | null;
+        monto_oferta_preliminar: number | null;
+        fecha_creacion: string | null;
+        vigencia_hasta: string | null;
+        estado_cotizacion: string | null;
+        motivo_rechazo: string | null;
+        monto_esperado: number | null;
+        tiene_oferta_externa: boolean | null;
+        fuente_oferta_externa: string | null;
+        consentimiento_fecha: string | null;
+        consentimiento_version: string | null;
+        clasificacion_validada: string | null;
+        monto_oferta_final: number | null;
+        resultado_operacion: string | null;
+        contrato_url: string | null;
+        notas_revision: string | null;
+      }, 'id'>;
+      citas: Table<{
+        id: string;
+        cotizacion_id: string | null;
+        inventario_id: string | null;
+        fecha_hora: string;
+        lugar: string;
+        preferencia_recepcion_valor: string | null;
+        estado_cita: string | null;
+        created_at: string | null;
+        tipo: string | null;
+        cliente_nombre: string | null;
+        cliente_whatsapp: string | null;
+        consentimiento_version: string | null;
+        ajuste_plaza: number;
+        duracion_minutos: number;
+      }, 'id' | 'ajuste_plaza' | 'duracion_minutos'>;
+      eventos_analitica: Table<{
+        id: string;
+        tipo_evento: string;
+        datos_evento: Json | null;
+        origen_dispositivo: string | null;
+        fecha_evento: string | null;
+      }, 'id'>;
+      configuracion_stack: Table<{
+        clave: string;
+        valor: Json;
+        updated_at: string;
+      }, 'updated_at'>;
+    };
+    Views: { [_ in never]: never };
+    Functions: { reservar_cita_stack: { Args: { p_datos: Json }; Returns: Json } };
+    Enums: { [_ in never]: never };
+    CompositeTypes: { [_ in never]: never };
+  };
+}
+export type Tables<N extends keyof Database['public']['Tables']> = Database['public']['Tables'][N]['Row'];
+export type TablesInsert<N extends keyof Database['public']['Tables']> = Database['public']['Tables'][N]['Insert'];
+export type TablesUpdate<N extends keyof Database['public']['Tables']> = Database['public']['Tables'][N]['Update'];

@@ -15,7 +15,7 @@ async function nextServer(env: Partial<NodeJS.ProcessEnv>) {
   await listen(reservation); const port = (reservation.address() as AddressInfo).port;
   await new Promise(resolve => reservation.close(resolve));
   const child = spawn(process.execPath, ['node_modules/next/dist/bin/next', 'start', '--hostname', '127.0.0.1', '--port', String(port)], {
-    env: { ...process.env, SUPABASE_URL: '', ...env }, stdio: ['ignore', 'pipe', 'pipe'],
+    env: { ...process.env, STACK_DATA_MODE: 'local', SUPABASE_URL: '', ...env }, stdio: ['ignore', 'pipe', 'pipe'],
   });
   const base = `http://127.0.0.1:${port}`;
   const done = once(child, 'exit'); let output = '';
@@ -45,6 +45,20 @@ test('Next de producción entrega catálogo/assets y conserva privacidad de arch
   } finally { child.kill(); await done; }
 });
 
+test('Supabase sin clave privada informa configuración pendiente y no anuncia modo local', async () => {
+  const { base, child, done } = await nextServer({ STACK_DATA_MODE: 'supabase', SUPABASE_URL: 'https://not-used.example', SUPABASE_PUBLISHABLE_KEY: 'public-test', SUPABASE_SERVICE_ROLE_KEY: '', SUPABASE_SECRET_KEY: '', BOOKING_SECRET: 'test', STACK_ADMIN_USER_IDS: 'admin-id' });
+  try {
+    const response = await fetch(base + '/api/config');
+    assert.equal(response.status, 503);
+    const result = await response.json();
+    assert.match(result.error, /SUPABASE_SERVICE_ROLE_KEY/);
+    assert.equal(result.mode, undefined);
+    const demoResponse = await fetch(base + '/demo');
+    assert.equal(demoResponse.status, 200);
+    assert.match(await demoResponse.text(), /noindex, nofollow/);
+  } finally { child.kill(); await done; }
+});
+
 test('Next conectado conserva SEO de ficha, JSON-LD escapado y API sin columnas privadas', async () => {
   const upstream = http.createServer((req, res) => {
     res.setHeader('Content-Type', 'application/json');
@@ -58,7 +72,7 @@ test('Next conectado conserva SEO de ficha, JSON-LD escapado y API sin columnas 
   const upstreamURL = await listen(upstream);
   let running: Awaited<ReturnType<typeof nextServer>> | undefined;
   try {
-    running = await nextServer({ SUPABASE_URL: upstreamURL, SUPABASE_SECRET_KEY: 'fake-key', SUPABASE_PUBLISHABLE_KEY: 'fake-public', BOOKING_SECRET: 'fake-signing-key', STACK_ADMIN_USER_IDS: 'admin-id', PUBLIC_ORIGIN: 'https://stack.example' });
+    running = await nextServer({ STACK_DATA_MODE: 'supabase', SUPABASE_URL: upstreamURL, SUPABASE_SERVICE_ROLE_KEY: '', SUPABASE_SECRET_KEY: 'fake-key', SUPABASE_PUBLISHABLE_KEY: 'fake-public', BOOKING_SECRET: 'fake-signing-key', STACK_ADMIN_USER_IDS: 'admin-id', PUBLIC_ORIGIN: 'https://stack.example' });
     const { base } = running;
     const response = await fetch(base + '/equipos/iphone-15-stk000006'); assert.equal(response.status, 200);
     const html = await response.text();

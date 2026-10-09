@@ -1,0 +1,568 @@
+-- STACK: ejecutar TODO este archivo una vez en Supabase > SQL Editor.
+-- Incluye esquema base, ampliaciones SRS, defaults, SKU, reservas y RLS.
+-- No ejecutar por separado las migraciones 20261006/20261008: ya están incluidas.
+-- Conserva los registros y sus identificadores. Aborta si el esquema difiere,
+-- hay SKU/referencias duplicadas o relaciones huérfanas; no elimina esos datos.
+-- Reemplaza las políticas RLS de las tablas STACK. El UUID autorizado es:
+-- f854fac4-45f5-4109-aeb2-7c689716936a (debe existir en Supabase Authentication).
+-- La privacidad permanece pendiente: aprobar texto/version desde el panel antes
+-- de guardar contactos o citas. No importa datos de prueba automáticamente.
+begin;
+create table if not exists public.inventario (
+  id uuid default gen_random_uuid() primary key,
+  sku text,
+  marca text not null,
+  familia text not null,
+  subfamilia text,
+  modelo text not null,
+  clasificacion text,
+  estetica_score integer,
+  especificaciones jsonb,
+  imei text,
+  numero_serie text,
+  bateria_porcentaje integer,
+  bateria_ciclos integer,
+  accesorios_incluidos jsonb,
+  imagenes text[],
+  estado text default 'Stock',
+  costo numeric,
+  fecha_compra date,
+  proveedor_origen text,
+  forma_pago_compra text,
+  origen text,
+  precio_publicacion numeric not null,
+  precio_final_venta numeric,
+  comprador text,
+  forma_pago_venta text,
+  fecha_venta timestamptz,
+  utilidad_calculada numeric,
+  margen_calculado numeric,
+  dias_en_inventario integer,
+  created_at timestamptz default now(),
+  updated_at timestamptz default now(),
+  descripcion_estetica text,
+  garantia text,
+  precio_minimo numeric,
+  destacado boolean default false not null,
+  etiqueta_comercial text,
+  mostrar_vendido boolean default false not null
+);
+create table if not exists public.precios_referencia (
+  id uuid default gen_random_uuid() primary key,
+  marca text not null,
+  modelo text not null,
+  capacidad text,
+  clasificacion text,
+  precio_referencia numeric not null,
+  ultima_actualizacion timestamptz default now(),
+  precio_venta_estimado numeric
+);
+create table if not exists public.cotizaciones_leads (
+  id uuid default gen_random_uuid() primary key,
+  cliente_nombre text not null,
+  cliente_whatsapp text not null,
+  equipo_marca text not null,
+  equipo_familia text,
+  equipo_modelo text not null,
+  clasificacion_declarada text,
+  especificaciones_declaradas jsonb,
+  accesorios_declarados text,
+  monto_oferta_preliminar numeric,
+  fecha_creacion timestamptz default now(),
+  vigencia_hasta timestamptz default (now() + interval '24 hours'),
+  estado_cotizacion text default 'Pendiente',
+  motivo_rechazo text,
+  monto_esperado numeric,
+  tiene_oferta_externa boolean,
+  fuente_oferta_externa text,
+  consentimiento_fecha timestamptz,
+  consentimiento_version text,
+  clasificacion_validada text,
+  monto_oferta_final numeric,
+  resultado_operacion text default 'Pendiente',
+  contrato_url text,
+  notas_revision text
+);
+create table if not exists public.citas (
+  id uuid default gen_random_uuid() primary key,
+  cotizacion_id uuid,
+  inventario_id uuid,
+  fecha_hora timestamptz not null,
+  lugar text not null,
+  preferencia_recepcion_valor text,
+  estado_cita text default 'Agendada',
+  created_at timestamptz default now(),
+  tipo text,
+  cliente_nombre text,
+  cliente_whatsapp text,
+  consentimiento_version text,
+  ajuste_plaza numeric default 0 not null,
+  duracion_minutos integer default 30 not null
+);
+create table if not exists public.eventos_analitica (
+  id uuid default gen_random_uuid() primary key,
+  tipo_evento text not null,
+  datos_evento jsonb,
+  origen_dispositivo text,
+  fecha_evento timestamptz default now()
+);
+create table if not exists public.configuracion_stack (
+  clave text primary key,
+  valor jsonb not null,
+  updated_at timestamptz default now() not null
+);
+alter table public.inventario add column if not exists descripcion_estetica text;
+alter table public.inventario add column if not exists garantia text;
+alter table public.inventario add column if not exists precio_minimo numeric;
+alter table public.inventario add column if not exists destacado boolean not null default false;
+alter table public.inventario add column if not exists etiqueta_comercial text;
+alter table public.inventario add column if not exists mostrar_vendido boolean not null default false;
+alter table public.precios_referencia add column if not exists precio_venta_estimado numeric;
+alter table public.cotizaciones_leads add column if not exists consentimiento_fecha timestamptz;
+alter table public.cotizaciones_leads add column if not exists consentimiento_version text;
+alter table public.cotizaciones_leads add column if not exists clasificacion_validada text;
+alter table public.cotizaciones_leads add column if not exists monto_oferta_final numeric;
+alter table public.cotizaciones_leads add column if not exists resultado_operacion text default 'Pendiente';
+alter table public.cotizaciones_leads add column if not exists contrato_url text;
+alter table public.cotizaciones_leads add column if not exists notas_revision text;
+alter table public.citas add column if not exists tipo text;
+alter table public.citas add column if not exists cliente_nombre text;
+alter table public.citas add column if not exists cliente_whatsapp text;
+alter table public.citas add column if not exists consentimiento_version text;
+alter table public.citas add column if not exists ajuste_plaza numeric not null default 0;
+alter table public.citas add column if not exists duracion_minutos integer not null default 30;
+alter table public.cotizaciones_leads alter column monto_oferta_preliminar drop not null;
+do $$
+declare e record; actual text;
+begin
+  for e in select * from (values
+('inventario','id','uuid'),
+('inventario','sku','text'),
+('inventario','marca','text'),
+('inventario','familia','text'),
+('inventario','subfamilia','text'),
+('inventario','modelo','text'),
+('inventario','clasificacion','text'),
+('inventario','estetica_score','int4'),
+('inventario','especificaciones','jsonb'),
+('inventario','imei','text'),
+('inventario','numero_serie','text'),
+('inventario','bateria_porcentaje','int4'),
+('inventario','bateria_ciclos','int4'),
+('inventario','accesorios_incluidos','jsonb'),
+('inventario','imagenes','_text'),
+('inventario','estado','text'),
+('inventario','costo','numeric'),
+('inventario','fecha_compra','date'),
+('inventario','proveedor_origen','text'),
+('inventario','forma_pago_compra','text'),
+('inventario','origen','text'),
+('inventario','precio_publicacion','numeric'),
+('inventario','precio_final_venta','numeric'),
+('inventario','comprador','text'),
+('inventario','forma_pago_venta','text'),
+('inventario','fecha_venta','timestamptz'),
+('inventario','utilidad_calculada','numeric'),
+('inventario','margen_calculado','numeric'),
+('inventario','dias_en_inventario','int4'),
+('inventario','created_at','timestamptz'),
+('inventario','updated_at','timestamptz'),
+('inventario','descripcion_estetica','text'),
+('inventario','garantia','text'),
+('inventario','precio_minimo','numeric'),
+('inventario','destacado','bool'),
+('inventario','etiqueta_comercial','text'),
+('inventario','mostrar_vendido','bool'),
+('precios_referencia','id','uuid'),
+('precios_referencia','marca','text'),
+('precios_referencia','modelo','text'),
+('precios_referencia','capacidad','text'),
+('precios_referencia','clasificacion','text'),
+('precios_referencia','precio_referencia','numeric'),
+('precios_referencia','ultima_actualizacion','timestamptz'),
+('precios_referencia','precio_venta_estimado','numeric'),
+('cotizaciones_leads','id','uuid'),
+('cotizaciones_leads','cliente_nombre','text'),
+('cotizaciones_leads','cliente_whatsapp','text'),
+('cotizaciones_leads','equipo_marca','text'),
+('cotizaciones_leads','equipo_familia','text'),
+('cotizaciones_leads','equipo_modelo','text'),
+('cotizaciones_leads','clasificacion_declarada','text'),
+('cotizaciones_leads','especificaciones_declaradas','jsonb'),
+('cotizaciones_leads','accesorios_declarados','text'),
+('cotizaciones_leads','monto_oferta_preliminar','numeric'),
+('cotizaciones_leads','fecha_creacion','timestamptz'),
+('cotizaciones_leads','vigencia_hasta','timestamptz'),
+('cotizaciones_leads','estado_cotizacion','text'),
+('cotizaciones_leads','motivo_rechazo','text'),
+('cotizaciones_leads','monto_esperado','numeric'),
+('cotizaciones_leads','tiene_oferta_externa','bool'),
+('cotizaciones_leads','fuente_oferta_externa','text'),
+('cotizaciones_leads','consentimiento_fecha','timestamptz'),
+('cotizaciones_leads','consentimiento_version','text'),
+('cotizaciones_leads','clasificacion_validada','text'),
+('cotizaciones_leads','monto_oferta_final','numeric'),
+('cotizaciones_leads','resultado_operacion','text'),
+('cotizaciones_leads','contrato_url','text'),
+('cotizaciones_leads','notas_revision','text'),
+('citas','id','uuid'),
+('citas','cotizacion_id','uuid'),
+('citas','inventario_id','uuid'),
+('citas','fecha_hora','timestamptz'),
+('citas','lugar','text'),
+('citas','preferencia_recepcion_valor','text'),
+('citas','estado_cita','text'),
+('citas','created_at','timestamptz'),
+('citas','tipo','text'),
+('citas','cliente_nombre','text'),
+('citas','cliente_whatsapp','text'),
+('citas','consentimiento_version','text'),
+('citas','ajuste_plaza','numeric'),
+('citas','duracion_minutos','int4'),
+('eventos_analitica','id','uuid'),
+('eventos_analitica','tipo_evento','text'),
+('eventos_analitica','datos_evento','jsonb'),
+('eventos_analitica','origen_dispositivo','text'),
+('eventos_analitica','fecha_evento','timestamptz'),
+('configuracion_stack','clave','text'),
+('configuracion_stack','valor','jsonb'),
+('configuracion_stack','updated_at','timestamptz')) as expected(table_name,column_name,udt_name)
+  loop
+    select c.udt_name into actual from information_schema.columns c
+      where c.table_schema='public' and c.table_name=e.table_name and c.column_name=e.column_name;
+    if actual is distinct from e.udt_name then
+      raise exception 'Esquema incompatible en %.%: esperado %, encontrado %. No se modificaron los registros.',
+        e.table_name,e.column_name,e.udt_name,coalesce(actual,'columna ausente');
+    end if;
+  end loop;
+end $$;
+alter table public.inventario alter column id set default gen_random_uuid();
+alter table public.inventario alter column estado set default 'Stock';
+alter table public.inventario alter column created_at set default now();
+alter table public.inventario alter column updated_at set default now();
+alter table public.inventario alter column destacado set default false;
+alter table public.inventario alter column mostrar_vendido set default false;
+alter table public.precios_referencia alter column id set default gen_random_uuid();
+alter table public.precios_referencia alter column ultima_actualizacion set default now();
+alter table public.cotizaciones_leads alter column id set default gen_random_uuid();
+alter table public.cotizaciones_leads alter column fecha_creacion set default now();
+alter table public.cotizaciones_leads alter column vigencia_hasta set default (now() + interval '24 hours');
+alter table public.cotizaciones_leads alter column estado_cotizacion set default 'Pendiente';
+alter table public.cotizaciones_leads alter column resultado_operacion set default 'Pendiente';
+alter table public.citas alter column id set default gen_random_uuid();
+alter table public.citas alter column estado_cita set default 'Agendada';
+
+-- Compatibilidad con restricciones de estado del esquema existente.
+do $estados$
+declare
+  regla record;
+  columna smallint;
+  permitidos text := $$estado_cita in ('Agendada','Asistió','No asistió','Cancelada','Completada')$$;
+begin
+  select attnum into columna from pg_catalog.pg_attribute
+    where attrelid='public.citas'::regclass and attname='estado_cita' and not attisdropped;
+  select oid,conkey,contype,pg_catalog.pg_get_expr(conbin,conrelid) as expresion,
+    pg_catalog.obj_description(oid,'pg_constraint') as version
+    into regla from pg_catalog.pg_constraint
+    where conrelid='public.citas'::regclass and conname='citas_estado_cita_check';
+  if found then
+    if regla.contype<>'c' or regla.conkey is distinct from array[columna]::smallint[] then
+      raise exception 'La restricción también afecta otras columnas; requiere revisión. No se modificaron registros.';
+    end if;
+    if regla.version='stack-estados-citas-v1' then return; end if;
+    -- Conserva la expresión original para que los estados históricos sigan siendo válidos.
+    permitidos := format('(%s) OR (%s)',regla.expresion,permitidos);
+    alter table public.citas drop constraint citas_estado_cita_check;
+  end if;
+  execute format('alter table public.citas add constraint citas_estado_cita_check check (%s)',permitidos);
+  comment on constraint citas_estado_cita_check on public.citas is 'stack-estados-citas-v1';
+end;
+$estados$;
+
+alter table public.citas alter column created_at set default now();
+alter table public.citas alter column ajuste_plaza set default 0;
+alter table public.citas alter column duracion_minutos set default 30;
+alter table public.eventos_analitica alter column id set default gen_random_uuid();
+alter table public.eventos_analitica alter column fecha_evento set default now();
+alter table public.configuracion_stack alter column updated_at set default now();
+insert into public.configuracion_stack(clave,valor) values ('principal','{"whatsapp": "525646746029", "direccion": "", "garantia": "", "privacidad": "", "version_privacidad": "pendiente", "legal_aprobado": false, "ga4_id": "", "bonificacion_trade_in": 7, "ajuste_plaza": 100, "diferencia_cex": 1, "margen_minimo": 0, "capital_maximo": 0, "duracion_cita": 30, "horarios": ["10:00", "10:30", "11:00", "11:30", "12:00", "12:30", "13:00", "13:30", "16:00", "16:30", "17:00", "17:30"], "dias_abiertos": [1, 2, 3, 4, 5, 6], "lugares": ["Tienda STACK", "Angelópolis", "Solesta", "Galerías Serdán"], "familias": {"iPhone": {"marcas": ["Apple"], "modelos": ["iPhone 14", "iPhone 14 Plus", "iPhone 15", "iPhone 16 Pro Max"], "bateria": true, "ciclos": false}, "MacBook": {"marcas": ["Apple"], "modelos": ["MacBook Air M1", "MacBook Pro M1", "MacBook Air M2"], "bateria": true, "ciclos": true, "ram": true}, "iPad": {"marcas": ["Apple"], "modelos": ["iPad 10ª generación", "iPad Air M2", "iPad Pro M2"], "bateria": true}, "Android": {"marcas": ["Samsung", "Google", "Motorola", "Xiaomi", "Otra"], "modelos": ["Galaxy S24", "Pixel 9"], "bateria": false}, "Computadoras": {"marcas": ["Dell", "HP", "Lenovo", "Asus", "Acer", "Otra"], "modelos": ["ThinkPad", "Inspiron"], "ram": true, "procesador": true}, "Tablets": {"marcas": ["Samsung", "Lenovo", "Xiaomi", "Otra"], "modelos": ["Galaxy Tab S9"], "bateria": false}, "Consolas": {"marcas": ["Sony", "Microsoft", "Nintendo"], "modelos": ["PlayStation 5", "Xbox Series X", "Nintendo Switch"], "consola": true}}, "accesorios": {"iPhone": ["Solo equipo", "Equipo + cargador", "Equipo + caja", "Equipo + caja + cargador", "Full set"], "MacBook": ["Solo equipo", "Equipo + cargador", "Equipo + caja", "Equipo + caja + cargador", "Full set"], "iPad": ["Solo equipo", "Equipo + cargador", "Equipo + caja", "Equipo + caja + cargador", "Full set"], "Android": ["Solo equipo", "Equipo + cargador", "Equipo + caja", "Equipo + caja + cargador", "Full set"], "Computadoras": ["Solo equipo", "Equipo + cargador", "Equipo + caja", "Equipo + caja + cargador", "Full set"], "Tablets": ["Solo equipo", "Equipo + cargador", "Equipo + caja", "Equipo + caja + cargador", "Full set"], "Consolas": ["Solo equipo", "Equipo + cargador", "Equipo + caja", "Equipo + caja + cargador", "Full set"]}, "reglas": {"iPhone": {"funcional": true, "sin_bloqueo": true, "sin_pantalla_rota": true, "sin_piezas_cambiadas": true, "bateria_minima": 80}, "MacBook": {"funcional": true, "sin_bloqueo": true, "sin_pantalla_rota": true, "sin_piezas_cambiadas": false, "bateria_minima": 0}, "iPad": {"funcional": true, "sin_bloqueo": true, "sin_pantalla_rota": true, "sin_piezas_cambiadas": false, "bateria_minima": 0}, "Android": {"funcional": true, "sin_bloqueo": true, "sin_pantalla_rota": true, "sin_piezas_cambiadas": false, "bateria_minima": 0}, "Computadoras": {"funcional": true, "sin_bloqueo": true, "sin_pantalla_rota": true, "sin_piezas_cambiadas": false, "bateria_minima": 0}, "Tablets": {"funcional": true, "sin_bloqueo": true, "sin_pantalla_rota": true, "sin_piezas_cambiadas": false, "bateria_minima": 0}, "Consolas": {"funcional": true, "sin_bloqueo": true, "sin_pantalla_rota": true, "sin_piezas_cambiadas": false, "bateria_minima": 0}}}'::jsonb) on conflict(clave) do nothing;
+create schema if not exists private;
+create sequence if not exists private.stack_sku_sequence;
+lock table public.inventario in share row exclusive mode;
+select setval('private.stack_sku_sequence', greatest(coalesce(
+  (select max(substring(sku from 4)::bigint) from public.inventario where sku ~ '^STK[0-9]+$'),0)+1,1),false);
+create or replace function private.stack_next_sku()
+returns text language plpgsql security definer set search_path='' as $$
+declare n text;
+begin
+  n := nextval('private.stack_sku_sequence'::regclass)::text;
+  return 'STK' || lpad(n,greatest(6,length(n)),'0');
+end $$;
+revoke all on function private.stack_next_sku() from public,anon,authenticated;
+grant execute on function private.stack_next_sku() to authenticated,service_role;
+alter table public.inventario alter column sku set default private.stack_next_sku();
+create unique index if not exists stack_inventario_sku_unique on public.inventario(sku);
+create unique index if not exists precios_referencia_configuracion on public.precios_referencia(marca,modelo,capacidad,clasificacion);
+create index if not exists eventos_analitica_tipo_fecha on public.eventos_analitica(tipo_evento,fecha_evento);
+create index if not exists eventos_analitica_sesion on public.eventos_analitica((datos_evento->>'sesion_id'));
+create index if not exists citas_fecha on public.citas(fecha_hora);
+
+-- Preserve existing equivalent foreign keys regardless of their constraint name.
+do $$
+declare rel record;
+begin
+  for rel in select * from (values
+    ('cotizacion_id','cotizaciones_leads','stack_citas_cotizacion_fk'),
+    ('inventario_id','inventario','stack_citas_inventario_fk')) as r(col,target,name)
+  loop
+    if not exists(select 1 from pg_constraint c
+      join pg_attribute a on a.attrelid=c.conrelid and a.attnum=any(c.conkey)
+      where c.contype='f' and c.conrelid='public.citas'::regclass
+      and c.confrelid=format('public.%I',rel.target)::regclass and a.attname=rel.col) then
+      execute format('alter table public.citas add constraint %I foreign key (%I) references public.%I(id)',rel.name,rel.col,rel.target);
+    end if;
+  end loop;
+end $$;
+
+-- Compute sold metrics in PostgreSQL; do not write existing generated columns.
+create or replace function private.stack_inventory_metrics()
+returns trigger language plpgsql set search_path='' as $$
+declare patch jsonb := jsonb_build_object('updated_at',now()); k text;
+begin
+  if new.estado='Vendido' and new.precio_final_venta is not null and new.costo is not null then
+    patch := patch || jsonb_build_object('utilidad_calculada',new.precio_final_venta-new.costo,
+      'margen_calculado',case when new.precio_final_venta > 0 then
+        round((new.precio_final_venta-new.costo)/new.precio_final_venta*100,2) else 0 end,
+      'dias_en_inventario',case when new.fecha_venta is not null and new.fecha_compra is not null then
+        greatest(0,(new.fecha_venta at time zone 'America/Mexico_City')::date-new.fecha_compra) else null end);
+  end if;
+  for k in select a.attname from pg_attribute a where a.attrelid=TG_RELID and a.attgenerated<>''
+  loop patch := patch - k; end loop;
+  new := jsonb_populate_record(new,patch);
+  return new;
+end $$;
+drop trigger if exists stack_inventory_metrics on public.inventario;
+create trigger stack_inventory_metrics before insert or update on public.inventario
+  for each row execute function private.stack_inventory_metrics();
+
+create or replace function public.reservar_cita_stack(p_datos jsonb)
+returns jsonb language plpgsql security definer set search_path='' as $$
+declare
+  q public.cotizaciones_leads; i public.inventario; c public.citas; settings jsonb;
+  t timestamptz := (p_datos->>'fecha_hora')::timestamptz;
+  minutos integer; local_time timestamp; pago text := case when p_datos->>'tipo'='Compra' then null else p_datos->>'preferencia_recepcion_valor' end;
+begin
+  perform pg_advisory_xact_lock(820260106);
+  select valor into settings from public.configuracion_stack where clave='principal';
+  minutos := (settings->>'duracion_cita')::integer;
+  local_time := t at time zone 'America/Mexico_City';
+  if settings is null or (settings->>'legal_aprobado' is distinct from 'true'
+    and not coalesce((settings->>'version_privacidad' = 'mock-local-v1'
+      and settings->>'privacidad' like '(ESTO ES UN MOCK)%'
+      and settings->>'privacidad' like '%(ESTO ES UN MOCK)'
+      and p_datos->>'mock_local' = 'true'),false))
+    or nullif(settings->>'privacidad','') is null
+    or nullif(settings->>'version_privacidad','') is null
+    or settings->>'version_privacidad'='pendiente'
+    or p_datos->>'consentimiento_version' is distinct from settings->>'version_privacidad'
+    then raise exception 'Aviso de privacidad pendiente o consentimiento inválido'; end if;
+  if t is null or t<=now() or minutos is null or minutos<10 or minutos>120
+    or p_datos->>'lugar' is null or not (settings->'lugares' ? (p_datos->>'lugar'))
+    or not (settings->'horarios' ? to_char(local_time,'HH24:MI'))
+    or extract(second from local_time)<>0
+    or not exists(select 1 from jsonb_array_elements_text(settings->'dias_abiertos') d
+      where d::integer=extract(dow from local_time)::integer)
+    then raise exception 'Fecha, lugar o duración inválidos'; end if;
+  if p_datos->>'tipo' is null or p_datos->>'tipo' not in ('Compra','Venta a STACK')
+    then raise exception 'Tipo de cita inválido'; end if;
+  if exists(select 1 from public.citas a where coalesce(a.estado_cita,'Agendada') not in ('Cancelada','No asistió')
+    and a.fecha_hora<t+make_interval(mins=>minutos)
+    and a.fecha_hora+make_interval(mins=>a.duracion_minutos)>t)
+    then raise exception 'Horario ocupado'; end if;
+  if p_datos->>'tipo'='Compra' then
+    if nullif(p_datos->>'inventario_id','') is null or nullif(p_datos->>'cliente_nombre','') is null
+      or nullif(p_datos->>'cliente_whatsapp','') is null then raise exception 'Completa equipo y contacto'; end if;
+  else
+    if pago is null or pago not in ('Efectivo','Transferencia','Trade-In') then raise exception 'Preferencia de pago inválida'; end if;
+    select * into q from public.cotizaciones_leads where id=(p_datos->>'cotizacion_id')::uuid for update;
+    if q.id is null or q.monto_oferta_preliminar is null or q.monto_oferta_preliminar<=0
+      or q.vigencia_hasta is null or q.vigencia_hasta<=now()
+      or q.estado_cotizacion is distinct from 'Pendiente' then raise exception 'Cotización no disponible o vencida'; end if;
+    if pago='Trade-In' and nullif(p_datos->>'inventario_id','') is null then raise exception 'Selecciona el equipo de Trade-In'; end if;
+    update public.cotizaciones_leads set estado_cotizacion='Aceptada' where id=q.id;
+  end if;
+  if nullif(p_datos->>'inventario_id','') is not null then
+    select * into i from public.inventario where id=(p_datos->>'inventario_id')::uuid for update;
+    if i.id is null or i.estado is distinct from 'Stock' then raise exception 'Equipo no disponible'; end if;
+    update public.inventario set estado='Apartado' where id=i.id;
+  end if;
+  insert into public.citas(cotizacion_id,inventario_id,fecha_hora,lugar,preferencia_recepcion_valor,estado_cita,
+    tipo,cliente_nombre,cliente_whatsapp,ajuste_plaza,duracion_minutos,consentimiento_version)
+  values(q.id,i.id,t,p_datos->>'lugar',pago,'Agendada',p_datos->>'tipo',
+    p_datos->>'cliente_nombre',p_datos->>'cliente_whatsapp',
+    case when p_datos->>'lugar'='Tienda STACK' then 0 else (settings->>'ajuste_plaza')::numeric end,
+    minutos,p_datos->>'consentimiento_version') returning * into c;
+  return to_jsonb(c)-'cliente_nombre'-'cliente_whatsapp';
+end $$;
+create schema if not exists private;
+revoke all on schema private from public, anon, authenticated;
+grant usage on schema private to authenticated;
+create table if not exists private.stack_admin_users (user_id uuid primary key);
+revoke all on private.stack_admin_users from public, anon, authenticated;
+grant all on private.stack_admin_users to service_role;
+grant usage on schema private to service_role;
+
+create or replace function private.stack_is_admin()
+returns boolean language sql stable security definer set search_path = '' as $$
+  select exists(select 1 from private.stack_admin_users where user_id = auth.uid());
+$$;
+revoke all on function private.stack_is_admin() from public, anon, authenticated;
+grant execute on function private.stack_is_admin() to authenticated;
+
+-- Browser submissions cannot bypass the configured legal-consent requirement.
+create or replace function private.stack_consent_allowed(version text)
+returns boolean language sql stable security definer set search_path = '' as $$
+  select exists(select 1 from public.configuracion_stack
+    where clave = 'principal' and valor->>'legal_aprobado' = 'true'
+    and version = valor->>'version_privacidad' and version <> 'pendiente');
+$$;
+grant usage on schema private to anon;
+revoke all on function private.stack_consent_allowed(text) from public, anon, authenticated;
+grant execute on function private.stack_consent_allowed(text) to anon;
+
+-- Existing permissive policies combine with OR, so leaving them would defeat
+-- these restrictions. All STACK policies are replaced transactionally.
+do $$
+declare p record;
+begin
+  for p in select schemaname, tablename, policyname from pg_policies
+    where schemaname = 'public' and tablename in
+    ('inventario','precios_referencia','cotizaciones_leads','citas','eventos_analitica','configuracion_stack')
+  loop execute format('drop policy %I on %I.%I', p.policyname, p.schemaname, p.tablename); end loop;
+end $$;
+alter table public.inventario enable row level security;
+revoke all on public.inventario from public, anon, authenticated;
+do $$
+declare c record;
+begin
+  for c in select column_name from information_schema.columns
+    where table_schema = 'public' and table_name = 'inventario'
+  loop execute format('revoke select (%I), insert (%I), update (%I), references (%I) on public.inventario from public, anon, authenticated',
+    c.column_name, c.column_name, c.column_name, c.column_name); end loop;
+end $$;
+grant select, insert, update, delete on public.inventario to authenticated, service_role;
+create policy stack_admin_all on public.inventario to authenticated
+  using (private.stack_is_admin()) with check (private.stack_is_admin());
+alter table public.precios_referencia enable row level security;
+revoke all on public.precios_referencia from public, anon, authenticated;
+do $$
+declare c record;
+begin
+  for c in select column_name from information_schema.columns
+    where table_schema = 'public' and table_name = 'precios_referencia'
+  loop execute format('revoke select (%I), insert (%I), update (%I), references (%I) on public.precios_referencia from public, anon, authenticated',
+    c.column_name, c.column_name, c.column_name, c.column_name); end loop;
+end $$;
+grant select, insert, update, delete on public.precios_referencia to authenticated, service_role;
+create policy stack_admin_all on public.precios_referencia to authenticated
+  using (private.stack_is_admin()) with check (private.stack_is_admin());
+alter table public.cotizaciones_leads enable row level security;
+revoke all on public.cotizaciones_leads from public, anon, authenticated;
+do $$
+declare c record;
+begin
+  for c in select column_name from information_schema.columns
+    where table_schema = 'public' and table_name = 'cotizaciones_leads'
+  loop execute format('revoke select (%I), insert (%I), update (%I), references (%I) on public.cotizaciones_leads from public, anon, authenticated',
+    c.column_name, c.column_name, c.column_name, c.column_name); end loop;
+end $$;
+grant select, insert, update, delete on public.cotizaciones_leads to authenticated, service_role;
+create policy stack_admin_all on public.cotizaciones_leads to authenticated
+  using (private.stack_is_admin()) with check (private.stack_is_admin());
+alter table public.citas enable row level security;
+revoke all on public.citas from public, anon, authenticated;
+do $$
+declare c record;
+begin
+  for c in select column_name from information_schema.columns
+    where table_schema = 'public' and table_name = 'citas'
+  loop execute format('revoke select (%I), insert (%I), update (%I), references (%I) on public.citas from public, anon, authenticated',
+    c.column_name, c.column_name, c.column_name, c.column_name); end loop;
+end $$;
+grant select, insert, update, delete on public.citas to authenticated, service_role;
+create policy stack_admin_all on public.citas to authenticated
+  using (private.stack_is_admin()) with check (private.stack_is_admin());
+alter table public.eventos_analitica enable row level security;
+revoke all on public.eventos_analitica from public, anon, authenticated;
+do $$
+declare c record;
+begin
+  for c in select column_name from information_schema.columns
+    where table_schema = 'public' and table_name = 'eventos_analitica'
+  loop execute format('revoke select (%I), insert (%I), update (%I), references (%I) on public.eventos_analitica from public, anon, authenticated',
+    c.column_name, c.column_name, c.column_name, c.column_name); end loop;
+end $$;
+grant select, insert, update, delete on public.eventos_analitica to authenticated, service_role;
+create policy stack_admin_all on public.eventos_analitica to authenticated
+  using (private.stack_is_admin()) with check (private.stack_is_admin());
+alter table public.configuracion_stack enable row level security;
+revoke all on public.configuracion_stack from public, anon, authenticated;
+do $$
+declare c record;
+begin
+  for c in select column_name from information_schema.columns
+    where table_schema = 'public' and table_name = 'configuracion_stack'
+  loop execute format('revoke select (%I), insert (%I), update (%I), references (%I) on public.configuracion_stack from public, anon, authenticated',
+    c.column_name, c.column_name, c.column_name, c.column_name); end loop;
+end $$;
+grant select, insert, update, delete on public.configuracion_stack to authenticated, service_role;
+create policy stack_admin_all on public.configuracion_stack to authenticated
+  using (private.stack_is_admin()) with check (private.stack_is_admin());
+-- created_at is permitted for sorting; our public API does not return it.
+grant select (id, sku, marca, familia, subfamilia, modelo, clasificacion, descripcion_estetica, especificaciones, bateria_porcentaje, bateria_ciclos, accesorios_incluidos, imagenes, estado, precio_publicacion, garantia, destacado, etiqueta_comercial, mostrar_vendido, dias_en_inventario, created_at) on public.inventario to anon;
+create policy stack_public_catalog on public.inventario for select to anon
+  using (estado in ('Stock','Apartado') or (estado = 'Vendido' and mostrar_vendido));
+
+-- No SELECT privilege or policy for anonymous leads/events: use return=minimal.
+grant insert (cliente_nombre, cliente_whatsapp, equipo_marca, equipo_familia,
+  equipo_modelo, clasificacion_declarada, especificaciones_declaradas,
+  accesorios_declarados, monto_oferta_preliminar, fecha_creacion, vigencia_hasta,
+  estado_cotizacion, consentimiento_fecha, consentimiento_version)
+  on public.cotizaciones_leads to anon;
+create policy stack_public_leads on public.cotizaciones_leads for insert to anon
+  with check (
+    length(btrim(cliente_nombre)) between 1 and 100
+    and cliente_whatsapp ~ '^\+?[0-9 ()-]+$'
+    and length(regexp_replace(cliente_whatsapp, '[^0-9]', '', 'g')) between 10 and 15
+    and length(equipo_marca) between 1 and 100
+    and length(equipo_modelo) between 1 and 100
+    and clasificacion_declarada in ('A','B','C')
+    and ((estado_cotizacion='Pendiente' and monto_oferta_preliminar>0)
+      or (estado_cotizacion='Sin oferta' and monto_oferta_preliminar is null))
+    and consentimiento_fecha is not null and consentimiento_fecha between now() - interval '5 minutes' and now() + interval '1 minute'
+    and private.stack_consent_allowed(consentimiento_version)
+    and fecha_creacion between now() - interval '5 minutes' and now() + interval '1 minute'
+    and vigencia_hasta > fecha_creacion and vigencia_hasta <= fecha_creacion + interval '24 hours'
+    and jsonb_typeof(especificaciones_declaradas) = 'object'
+    and octet_length(especificaciones_declaradas::text) <= 2500
+  );
+
+grant insert (tipo_evento, datos_evento, origen_dispositivo, fecha_evento)
+  on public.eventos_analitica to anon;
+create policy stack_public_events on public.eventos_analitica for insert to anon
+  with check (
+    tipo_evento in ('busqueda_realizada', 'producto_visto', 'clic_ficha', 'clic_whatsapp', 'cotizacion_iniciada', 'cotizacion_terminada', 'oferta_mostrada', 'oferta_aceptada', 'oferta_rechazada', 'respuesta_rechazo_guardada', 'cita_iniciada', 'cita_agendada', 'forma_pago_preferida', 'trade_in_seleccionado', 'producto_interes_trade_in')
+    and origen_dispositivo in ('Móvil','Escritorio','Otro')
+    and fecha_evento between now() - interval '5 minutes' and now() + interval '1 minute'
+    and jsonb_typeof(datos_evento) = 'object' and octet_length(datos_evento::text) <= 2500
+    and datos_evento - array['producto_id', 'cotizacion_id', 'cita_id', 'termino_busqueda', 'sku', 'familia', 'modelo', 'capacidad', 'clasificacion', 'monto_oferta', 'monto_esperado', 'motivo_categoria', 'tiene_oferta_externa', 'fuente_oferta_externa', 'lugar', 'preferencia_pago', 'estado', 'resultados', 'bonificacion', 'diferencia', 'paso', 'sesion_id', 'pagina']::text[] = '{}'::jsonb
+  );
+-- Booking stays server-only. Authenticated callers cannot bypass the API checks.
+revoke all on function public.reservar_cita_stack(jsonb) from public, anon, authenticated;
+grant execute on function public.reservar_cita_stack(jsonb) to service_role;
+-- Synchronize administrative permissions with the approved local allowlist.
+-- This revokes other admin memberships; business records are never deleted.
+delete from private.stack_admin_users where user_id <> 'f854fac4-45f5-4109-aeb2-7c689716936a'::uuid;
+insert into private.stack_admin_users(user_id) values ('f854fac4-45f5-4109-aeb2-7c689716936a') on conflict do nothing;
+notify pgrst, 'reload schema';
+commit;

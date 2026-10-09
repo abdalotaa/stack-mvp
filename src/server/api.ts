@@ -1,17 +1,27 @@
 // STACK API rules, called by Next.js. Secrets stay in the server environment.
 import crypto from 'node:crypto';
+import { describeSupabaseError } from './supabase-errors.ts';
+import { canUsePrivacy, isLocalPrivacyMock } from './privacy.ts';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import C, { type Config, type Reference } from '../lib/core.ts';
 import type { DataRecord, HttpError } from '../types/runtime.ts';
 import { equipmentData, errorMessage } from '../types/runtime.ts';
-const LIVE=!!process.env.SUPABASE_URL;
+import { fetchPublicCatalog, PUBLIC_INVENTORY_COLUMNS } from './catalog.ts';
+import { isAuthorizedAdmin } from '../lib/supabase/server.ts';
+// Explicit local mode wins over credentials; absent mode preserves existing deployments.
+const DATA_MODE=process.env.STACK_DATA_MODE;
+if(DATA_MODE&&!['local','supabase'].includes(DATA_MODE))throw new Error('STACK_DATA_MODE debe ser local o supabase.');
+if(DATA_MODE==='supabase'&&!process.env.SUPABASE_URL)throw new Error('Configura SUPABASE_URL para activar Supabase.');
+const LIVE=DATA_MODE!=='local'&&!!process.env.SUPABASE_URL;
 const URL_BASE=(process.env.SUPABASE_URL||'').replace(/\/$/,'');
 const SECRET=process.env.SUPABASE_SERVICE_ROLE_KEY||process.env.SUPABASE_SECRET_KEY || '';
 const PUBLIC_KEY=process.env.SUPABASE_PUBLISHABLE_KEY||process.env.SUPABASE_ANON_KEY || '';
 const BOOKING_SECRET=process.env.BOOKING_SECRET || '';
 const ADMIN_IDS=(process.env.STACK_ADMIN_USER_IDS||'').split(',').map(v=>v.trim()).filter(Boolean);
-if(LIVE&&(!SECRET||!PUBLIC_KEY||!BOOKING_SECRET||!ADMIN_IDS.length))throw new Error('Completa claves de servidor, BOOKING_SECRET y usuarios administradores.');
-const publicFields=['id','sku','marca','familia','subfamilia','modelo','clasificacion','descripcion_estetica','especificaciones','bateria_porcentaje','bateria_ciclos','accesorios_incluidos','imagenes','estado','precio_publicacion','garantia','destacado','etiqueta_comercial','mostrar_vendido','dias_en_inventario'];
+function requireLiveConfiguration(){
+  if(!SECRET||!PUBLIC_KEY||!BOOKING_SECRET||!ADMIN_IDS.length)throw Object.assign(new Error('Completa SUPABASE_SERVICE_ROLE_KEY en .env.local, las claves públicas, BOOKING_SECRET y STACK_ADMIN_USER_IDS; después reinicia Next.js.'),{status:503});
+}
+const publicFields=PUBLIC_INVENTORY_COLUMNS;
 const publicConfig=['whatsapp','direccion','garantia','privacidad','version_privacidad','legal_aprobado','bonificacion_trade_in','ajuste_plaza','duracion_cita','horarios','dias_abiertos','lugares','familias','accesorios','reglas','ga4_id'];
 const pick=(obj: DataRecord,fields: readonly string[])=>Object.fromEntries(fields.filter(k=>obj[k]!==undefined).map(k=>[k,obj[k]]));
 const id=(v: string)=>{if(!/^[0-9a-f-]{36}$/i.test(v||''))throw new Error('Identificador inválido.');return v;};
@@ -19,7 +29,7 @@ const timestamp=(v: string)=>{if(!v||!Number.isFinite(Date.parse(v)))throw new E
 const contact=(name: unknown,phone: unknown)=>{if(typeof name!=='string'||!name.trim()||name.length>100||typeof phone!=='string'||!/^\+?[\d\s()-]+$/.test(phone)||phone.replace(/\D/g,'').length<10||phone.replace(/\D/g,'').length>15)throw new Error('Revisa nombre y WhatsApp.');};
 async function rest<T = DataRecord[]>(route: string,body?: unknown,method='GET'): Promise<T>{
   const response=await fetch(`${URL_BASE}/rest/v1/${route}`,{method,signal:AbortSignal.timeout(15000),headers:{apikey:SECRET,Authorization:`Bearer ${SECRET}`,'Content-Type':'application/json',Prefer:'return=representation'},...(body===undefined?{}:{body:JSON.stringify(body)})});
-  if(!response.ok){const text=await response.text();console.error('Supabase:',response.status,text.slice(0,500));throw new Error('No pudimos guardar o consultar la información. Verifica que la migración esté aplicada.');}
+  if(!response.ok){const result=describeSupabaseError(await response.json().catch(()=>null));console.error('Supabase:',{status:response.status,code:result.code,constraint:result.constraint});throw new Error(result.message);}
   return response.status===204?null as T:response.json();
 }
 async function config(): Promise<Config>{const rows=await rest('configuracion_stack?clave=eq.principal&select=valor');return {...structuredClone(C.defaults),...rows[0]?.valor};}
@@ -27,7 +37,7 @@ async function auth(req: IncomingMessage){
   const bearer=req.headers.authorization;if(!bearer?.startsWith('Bearer '))throw Object.assign(new Error('Inicia sesión para administrar.'),{status:401});
   const r=await fetch(`${URL_BASE}/auth/v1/user`,{headers:{apikey:PUBLIC_KEY,Authorization:bearer},signal:AbortSignal.timeout(10000)});
   if(!r.ok)throw Object.assign(new Error('Tu sesión venció. Inicia sesión de nuevo.'),{status:401});
-  const user=await r.json();if(!ADMIN_IDS.includes(user.id))throw Object.assign(new Error('Este usuario no está autorizado.'),{status:403});return user;
+  const user=await r.json();if(typeof user.id!=='string'||!isAuthorizedAdmin(user.id))throw Object.assign(new Error('Este usuario no está autorizado.'),{status:403});return user;
 }
 const capability=(qid: string)=>crypto.createHmac('sha256',BOOKING_SECRET).update(qid).digest('hex');
 function verifyCapability(qid: string,access: unknown){id(qid);if(typeof access!=='string'||access.length!==64||!crypto.timingSafeEqual(Buffer.from(access),Buffer.from(capability(qid))))throw Object.assign(new Error('Esta cotización no pertenece a tu sesión.'),{status:403});}
@@ -49,6 +59,7 @@ function validateConfig(c: DataRecord){
 }
 async function api(req: IncomingMessage,u: URL){
   const route=u.pathname.slice(5), method=req.method;
+  if(LIVE)requireLiveConfiguration();
   if(route==='config'&&method==='GET')return {mode:LIVE?'supabase':'local',config:LIVE?pick(await config(),publicConfig):C.defaults};
   if(!LIVE)throw Object.assign(new Error('Esta vista utiliza almacenamiento local de prueba.'),{status:503});
   if(method!=='GET'){if(req.headers.origin&&req.headers.origin!==`${process.env.PUBLIC_ORIGIN||`http://${req.headers.host}`}`)throw Object.assign(new Error('Origen no permitido.'),{status:403});rate(req,route==='eventos'?120:30);}
@@ -56,16 +67,17 @@ async function api(req: IncomingMessage,u: URL){
     const b=await body(req);const r=await fetch(`${URL_BASE}/auth/v1/token?grant_type=password`,{method:'POST',headers:{apikey:PUBLIC_KEY,'Content-Type':'application/json'},body:JSON.stringify(pick(b,['email','password'])),signal:AbortSignal.timeout(10000)});
     const result=await r.json();if(!r.ok||!ADMIN_IDS.includes(result.user?.id))throw Object.assign(new Error('Revisa tus credenciales y autorización.'),{status:401});return {access_token:result.access_token};
   }
-  if(route==='inventario'&&method==='GET')return (await rest(`inventario?select=${publicFields.join(',')}&order=created_at.desc`)).filter(i=>i.estado!=='Vendido'||i.mostrar_vendido).map(i=>pick(i,publicFields));
+  if(route==='inventario'&&method==='GET')return fetchPublicCatalog();
   if(route==='disponibilidad'&&method==='GET')return availability(u.searchParams.get('fecha'),u.searchParams.get('lugar'),await config());
   if(route==='cotizaciones'&&method==='POST'){
     const b=await body(req),c=await config(),eq=b.equipo;
-    contact(b.contact?.nombre,b.contact?.whatsapp);if(!b.consentimiento||!c.legal_aprobado)throw new Error('El aviso debe estar aprobado y aceptado antes de guardar datos.');
+    contact(b.contact?.nombre,b.contact?.whatsapp);if(b.consentimiento!==true)throw new Error('Acepta el aviso de privacidad para continuar.');
+    if(!canUsePrivacy(c,req))throw new Error('STACK todavía no ha configurado un aviso de privacidad habilitado para este entorno.');
     if(!eq||!c.familias[eq.familia]||!['A','B','C'].includes(eq.clasificacion)||!eq.modelo||!eq.capacidad||!eq.marca)throw new Error('Completa los datos del equipo.');
     for(const k of ['modelo','marca','capacidad','color','ram','procesador'])if(eq[k]&&String(eq[k]).length>100)throw new Error('Dato de equipo demasiado largo.');
     const references=await rest('precios_referencia?select=*');const result=C.oferta(equipmentData(eq),references as Reference[],c),now=new Date();
     const clean=pick(eq,['familia','marca','modelo','capacidad','color','ram','procesador','bateria','ciclos','clasificacion','funcional','bloqueo','pantalla_rota','piezas_cambiadas','accesorios']);
-    const row={cliente_nombre:b.contact.nombre.trim(),cliente_whatsapp:b.contact.whatsapp,equipo_marca:eq.marca,equipo_familia:eq.familia,equipo_modelo:eq.modelo,clasificacion_declarada:eq.clasificacion,especificaciones_declaradas:clean,accesorios_declarados:eq.accesorios,monto_oferta_preliminar:result.monto||null,fecha_creacion:now.toISOString(),vigencia_hasta:new Date(+now+86400000).toISOString(),estado_cotizacion:result.error?'Sin oferta':'Pendiente',consentimiento_fecha:now.toISOString(),consentimiento_version:c.version_privacidad};
+    const row={cliente_nombre:b.contact.nombre.trim(),cliente_whatsapp:b.contact.whatsapp,equipo_marca:eq.marca,equipo_familia:eq.familia,equipo_modelo:eq.modelo,clasificacion_declarada:eq.clasificacion,especificaciones_declaradas:clean,accesorios_declarados:eq.accesorios,monto_oferta_preliminar:result.monto??null,fecha_creacion:now.toISOString(),vigencia_hasta:new Date(+now+86400000).toISOString(),estado_cotizacion:result.error?'Sin oferta':'Pendiente',consentimiento_fecha:now.toISOString(),consentimiento_version:c.version_privacidad};
     const [saved]=await rest('cotizaciones_leads',row,'POST');return {id:saved.id,monto_oferta_preliminar:saved.monto_oferta_preliminar,vigencia_hasta:saved.vigencia_hasta,access:capability(saved.id),...result};
   }
   if(/^cotizaciones\/[^/]+\/respuesta$/.test(route)&&method==='POST'){
@@ -76,12 +88,14 @@ async function api(req: IncomingMessage,u: URL){
   }
   if(route==='citas'&&method==='POST'){
     const b=await body(req),c=await config();timestamp(b.fecha_hora);
-    if(!b.consentimiento||!c.legal_aprobado||!c.lugares.includes(b.lugar))throw new Error('Revisa consentimiento y lugar.');
-    if(b.tipo==='Compra'){contact(b.cliente_nombre,b.cliente_whatsapp);id(b.inventario_id);}else verifyCapability(b.cotizacion_id,b.access);
+    if(b.consentimiento!==true)throw new Error('Acepta el aviso de privacidad para confirmar la cita.');
+    if(!canUsePrivacy(c,req))throw new Error('STACK todavía no ha configurado un aviso de privacidad habilitado para este entorno.');
+    if(!c.lugares.includes(b.lugar))throw new Error('Selecciona un punto de entrega disponible.');
+    if(b.tipo==='Compra'){contact(b.cliente_nombre,b.cliente_whatsapp);id(b.inventario_id);b.preferencia_recepcion_valor=null;b.cotizacion_id=null;}else verifyCapability(b.cotizacion_id,b.access);
     if(!(await availability(b.fecha_hora.slice(0,10),b.lugar,c)).includes(b.fecha_hora.slice(11,16)))throw new Error('Horario no disponible.');
     if(b.tipo!=='Compra'&&!['Efectivo','Transferencia','Trade-In'].includes(b.preferencia_recepcion_valor))throw new Error('Selecciona forma de pago.');
     if(b.preferencia_recepcion_valor==='Trade-In')id(b.inventario_id);
-    const payload=pick(b,['cotizacion_id','inventario_id','fecha_hora','lugar','preferencia_recepcion_valor','tipo','cliente_nombre','cliente_whatsapp']);payload.ajuste_plaza=b.lugar==='Tienda STACK'?0:Number(c.ajuste_plaza);payload.duracion_minutos=Number(c.duracion_cita);payload.consentimiento_version=c.version_privacidad;
+    const payload=pick(b,['cotizacion_id','inventario_id','fecha_hora','lugar','preferencia_recepcion_valor','tipo','cliente_nombre','cliente_whatsapp']);payload.ajuste_plaza=b.lugar==='Tienda STACK'?0:Number(c.ajuste_plaza);payload.duracion_minutos=Number(c.duracion_cita);payload.consentimiento_version=c.version_privacidad;payload.mock_local=isLocalPrivacyMock(c,req);
     const result=await rest<DataRecord>('rpc/reservar_cita_stack',{p_datos:payload},'POST');return result;
   }
   if(route==='eventos'&&method==='POST'){
@@ -127,7 +141,7 @@ async function api(req: IncomingMessage,u: URL){
     if(table==='inventario'){
       clean=pick(b,[...publicFields.filter(k=>!['id','sku','dias_en_inventario'].includes(k)),'estetica_score','imei','numero_serie','fecha_compra','costo','proveedor_origen','forma_pago_compra','origen','precio_minimo','precio_final_venta','comprador','forma_pago_venta','fecha_venta']);
       if(!clean.marca||!clean.modelo||!['Stock','Apartado','Vendido'].includes(clean.estado)||!['A','B','C'].includes(clean.clasificacion)||!(Number(clean.precio_publicacion)>0)||!Number.isFinite(Number(clean.costo))||Number(clean.costo)<0||!clean.fecha_compra)throw new Error('Completa los datos de inventario.');
-      if(clean.estado==='Vendido'){if(!(Number(clean.precio_final_venta)>0)||!clean.comprador||!clean.forma_pago_venta)throw new Error('Completa los datos de venta.');timestamp(clean.fecha_venta);Object.assign(clean,C.metricas({precio_final_venta:clean.precio_final_venta,costo:clean.costo,fecha_venta:clean.fecha_venta,fecha_compra:clean.fecha_compra}));}
+      if(clean.estado==='Vendido'){if(!(Number(clean.precio_final_venta)>0)||!clean.comprador||!clean.forma_pago_venta)throw new Error('Completa los datos de venta.');timestamp(clean.fecha_venta);}
     }else if(table==='citas'){if(!['Agendada','Asistió','No asistió','Cancelada','Completada'].includes(b.estado_cita))throw new Error('Estado inválido.');clean={estado_cita:b.estado_cita};}
     else{
       const [q]=await rest(`cotizaciones_leads?id=eq.${id(b.id)}&select=*`);if(!q)throw new Error('Cotización no encontrada.');clean=pick(b,['clasificacion_validada','resultado_operacion','contrato_url','notas_revision']);
@@ -148,10 +162,11 @@ async function handler(req: IncomingMessage,res: ServerResponse){
 }
 async function publicProduct(slug: string){
   if(!LIVE)return null;
+  requireLiveConfiguration();
   const sku=(slug.split('-').pop() || '').toUpperCase();
   if(!/^STK[0-9]+$/.test(sku))return null;
-  const rows=await rest(`inventario?sku=eq.${encodeURIComponent(sku)}&select=${publicFields.join(',')}`),item=rows[0];
-  return !item||(item.estado==='Vendido'&&!item.mostrar_vendido)?null:pick(item,publicFields);
+  const rows=await fetchPublicCatalog(sku);
+  return rows[0]||null;
 }
 export default handler;
 export { publicProduct };
