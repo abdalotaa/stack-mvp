@@ -173,3 +173,30 @@ body.dashboard-mode .site-header,body.dashboard-mode footer,body.dashboard-mode 
 .settings-json>summary{font-size:13px;color:var(--dash-accent);cursor:pointer;margin-bottom:14px}
 #admin-page .settings-json textarea{font-family:ui-monospace,monospace;min-height:180px}
 .settings-editor .equipment-requirement{margin-left:6px}
+
+/* Admin scheduling and quote archives share the existing panel vocabulary. */
+.admin-schedule-panel{margin:0 0 24px;border:1px solid var(--dash-line);border-radius:12px;background:#fff;padding:20px}
+.admin-schedule-panel h2{font-size:18px;margin:0 0 12px}
+.admin-schedule-panel .admin-form{margin:0!important}
+.quote-archives{display:grid;gap:14px;margin-top:30px}
+.quote-archive{border:1px solid var(--dash-line);border-radius:12px;background:#fff;overflow:hidden}
+.quote-archive>summary{cursor:pointer;padding:20px;font-size:16px;font-weight:650;list-style-position:inside}
+.quote-archive-count{display:inline-flex;align-items:center;justify-content:center;min-width:30px;margin-left:12px;padding:2px 9px;border-radius:999px;background:#eef1f5;color:#424854;font-size:13px}
+.quote-archive>.admin-list{padding:0 16px 16px}
+.week-event.internal-block{background:#f3edf9;color:#593b74}
+.week-event.internal-block:before{background:#80599c}
+.week-detail .secondary{margin-bottom:12px}
+@media(max-width:760px){.admin-schedule-panel{padding:16px}.quote-archive>summary{padding:16px;font-size:14px}}
+
+.appointment-delete-button{color:#b72f2f!important;border-color:#e8b9b9!important;margin-left:8px}
+.appointment-delete-dialog{max-width:500px;width:calc(100% - 32px);border:1px solid #e3e5ea;border-radius:14px;padding:24px;color:#252833;box-shadow:0 12px 48px #0003}
+.appointment-delete-dialog::backdrop{background:#11182780}
+.appointment-delete-dialog h2{font-size:20px;margin:0 0 14px}
+.appointment-delete-dialog p{font-size:14px;line-height:1.6;margin:12px 0;color:#5d626c}
+.appointment-delete-confirm{background:#b72f2f!important;border-color:#b72f2f!important}
+.equipment-save-actions{display:flex;align-items:center;gap:12px}
+@media(max-width:760px){.equipment-save{flex-wrap:wrap}.equipment-save p{max-width:none}.equipment-save-actions{width:100%;flex-wrap:wrap}.equipment-save-actions .primary{flex:1;justify-content:center}}
+#admin-page .inventory-delete-button{color:#b72f2f;font-weight:600}
+.inventory-delete-dialog{position:fixed;inset:0;margin:auto;max-height:calc(100dvh - 32px);overflow:auto}
+.inventory-delete-dialog h2{padding-right:32px}
+.inventory-delete-close{position:absolute;right:14px;top:10px;font-size:28px;line-height:1;padding:6px;color:#5d626c}
