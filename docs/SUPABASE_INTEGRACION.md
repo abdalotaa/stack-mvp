@@ -168,3 +168,94 @@ Si PostgreSQL informa `citas_estado_cita_check`, ejecuta `supabase/STACK_CORREGI
 ## Preferencia de recepción al comprar inventario
 
 Ejecuta `supabase/STACK_CORREGIR_PREFERENCIA_CITAS.sql` si el catálogo conectado rechazaba `Compra de inventario` con `citas_preferencia_recepcion_valor_check`. No cambies ese CHECK: según el diccionario, el campo indica cómo recibe dinero quien vende a STACK. API y función de reserva guardan NULL para tipo Compra; el resumen muestra Compra de inventario a partir del tipo. Venta a STACK conserva Efectivo, Transferencia o Trade-In. El cambio también está incluido en los scripts completos. `/demo` mantiene localStorage y el catálogo conectado mantiene Supabase.
+
+
+## Cotizaciones de venta y Trade-In (2026-10-12)
+
+En una base ya conectada, ejecuta `supabase/migrations/20261012000000_cotizaciones_trade_in.sql`
+antes de usar esta versión. Es repetible; agrega los campos de operación, equipo solicitado
+y aprobación, y reemplaza la función de reserva. No reclasifica mocks anteriores ni libera apartados.
+La activación completa y los scripts de reparación de preferencia y mock también incorporan el cambio.
+
+Cotizaciones muestra Venta a STACK o Trade-In, el equipo del cliente y el modelo/SKU solicitado.
+Un Trade-In agenda la cita pero mantiene el equipo en Stock. Seleccionar «Aceptado» o pulsar «Aceptar recepción y apartar equipo»
+confirma la recepción para revisar el equipo, valida el stock y registra el apartado provisional.
+No cierra la operación ni exige una oferta final. Bloquea citas canceladas o con inasistencia. Solo se ejecuta desde la API
+con sesión de administrador autorizado. Una compra directa conserva el apartado al agendar.
+Cancelar una cita no libera automáticamente un equipo aprobado: se revisa desde Inventario.
+
+
+## Resultado Aceptado, equipo solicitado y fotos
+
+Después de la migración anterior, ejecuta `supabase/migrations/20261012010000_cotizacion_aceptada.sql`
+para actualizar las funciones de selección, revisión y reserva. Puede ejecutarse varias veces.
+La aceptación de Venta a STACK confirma la recepción para revisión sin reservar inventario.
+La de Trade-In aparta provisionalmente el equipo solicitado, con el trato sujeto a revisión física.
+Una cita posterior puede utilizar ese mismo apartado; otro cliente no puede reservarlo.
+El resultado Compra concretada conserva los requisitos de condición y oferta final.
+
+Al iniciar Trade-In desde una ficha, el equipo solicitado se conserva y se guarda al enviar
+la cotización. Cambiar la selección en la agenda también se guarda antes de confirmar la cita.
+El modelo/SKU en Cotizaciones es un enlace a la ficha exacta.
+
+Se creó el bucket público `inventario` en el proyecto conectado el 2026-10-12, limitado a
+JPG, PNG y WebP de hasta 5 MB. Las cargas se realizan desde la API autenticada de administración.
+La prueba de carga y lectura pública pasó; la imagen ficticia de verificación fue eliminada.
+
+
+## Agenda administrativa, En trato y archivo de compras
+
+Ejecuta `supabase/migrations/20261012020000_agenda_admin.sql` después de las migraciones
+anteriores para activar las citas administrativas, la edición y los bloqueos internos.
+Agrega dos campos a `citas` y las funciones de agenda; no borra ni reclasifica registros.
+Los scripts completos de activación y reparación también incluyen este cambio.
+
+En Cotizaciones, Aceptado se presenta como **En trato** en verde. Desde ahí se agenda con
+contacto y equipos precargados, o se edita/reprograma la cita existente. Al cerrar una compra,
+el registro sale de la lista activa y aparece en Compras concretadas o Compras no concretadas,
+desplegables con conteos. El archivo es una agrupación de los registros, no una eliminación.
+
+En Citas se pueden crear visitas para clientes o bloquear un intervalo interno del mismo día.
+Las citas usan los días, horarios, lugares y duración configurados. Los bloques pueden reservar
+un intervalo mayor. Todas las citas y bloques se pueden editar o reprogramar desde su detalle.
+Cancelar un bloqueo libera su horario; cancelar una cita conserva la liberación manual de inventario.
+
+La agenda valida cruces de intervalos y citas duplicadas por cotización dentro de la transacción,
+incluyendo las reservas públicas y los cambios de estado. Corregir el contacto desde una cita
+vinculada actualiza también su cotización. La excepción de oferta vencida se permite únicamente
+para agendar desde administración una recepción ya aceptada: no altera la vigencia ni envía
+avisos al cliente. El flujo público conserva su validación de vigencia y únicamente ve horarios
+disponibles; los motivos internos de los bloques no forman parte de esa respuesta.
+
+
+En el selector Resultado, **Cancelar / declinar** guarda el resultado existente
+Compra no concretada, tanto en Venta a STACK como en Trade-In. Al guardar, la cotización
+sale de la lista activa y aumenta el conteo de Compras no concretadas. La cancelación no
+requiere recalcular una oferta; conserva el último monto final disponible. Este ajuste no
+agrega campos ni requiere una migración nueva.
+
+
+## Eliminar citas y bloqueos
+
+Ejecuta `supabase/migrations/20261013000000_eliminar_citas.sql` después de la migración de agenda.
+Agrega la función de eliminación para la API de administración. Desde el detalle de una cita o
+bloqueo, Eliminar pide confirmación antes de borrar el registro de forma permanente. Al confirmar,
+desaparece de la agenda y su intervalo vuelve a estar disponible. La cotización vinculada y el
+estado del equipo en inventario se conservan; los apartados siguen liberándose manualmente.
+
+
+## Ocultar y volver a mostrar inventario
+
+Ejecuta `supabase/migrations/20261013010000_visibilidad_inventario.sql` después de las migraciones
+anteriores. Agrega `visible_catalogo` con valor inicial true, actualiza la política pública y las
+validaciones de selección/reserva. Los equipos existentes conservan su visibilidad inicial.
+
+En Inventario, Ocultar retira el equipo del catálogo, ficha pública y nuevas selecciones Trade-In.
+Administración conserva el registro, marcado como Oculto, con sus cotizaciones, citas y estado.
+Volver a mostrar lo publica de nuevo sin cambiar Stock/Apartado/Vendido ni datos de la operación.
+Los enlaces a equipos ocultos desde Cotizaciones abren su edición administrativa. Una recepción
+Trade-In aprobada conserva la posibilidad de agendar con el equipo solicitado aunque se oculte.
+
+## Eliminar productos y conservar historial
+
+Ejecutar `supabase/migrations/20261013020000_eliminar_inventario.sql` después de la migración de visibilidad. En Editar, «Eliminar equipo» abre la confirmación con modelo, SKU y conteo. «Solo el producto» retira el equipo del inventario operativo y catálogo; conserva cotizaciones, citas y ventas. «Producto y registros vinculados» pide una segunda confirmación y borra sus cotizaciones y citas (incluidas las vinculadas mediante la cotización); libera los horarios. Las ventas y sus métricas siempre se conservan. Internamente se conserva el registro del equipo marcado `eliminado_en` para proteger referencias históricas y no reutilizar su SKU. El registro no puede republicarse ni reservarse de nuevo. El borrado de registros vinculados es atómico, exclusivo del administrador, y rechaza una confirmación cuyo conteo haya cambiado.

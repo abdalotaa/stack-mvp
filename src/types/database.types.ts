@@ -51,7 +51,9 @@ export interface Database {
         destacado: boolean;
         etiqueta_comercial: string | null;
         mostrar_vendido: boolean;
-      }, 'id' | 'destacado' | 'mostrar_vendido'>;
+        visible_catalogo: boolean;
+        eliminado_en: string | null;
+      }, 'id' | 'destacado' | 'mostrar_vendido' | 'visible_catalogo'>;
       precios_referencia: Table<{
         id: string;
         marca: string;
@@ -66,6 +68,9 @@ export interface Database {
         id: string;
         cliente_nombre: string;
         cliente_whatsapp: string;
+        tipo_operacion: string | null;
+        inventario_id: string | null;
+        trade_in_aprobado_en: string | null;
         equipo_marca: string;
         equipo_familia: string | null;
         equipo_modelo: string;
@@ -92,6 +97,8 @@ export interface Database {
         id: string;
         cotizacion_id: string | null;
         inventario_id: string | null;
+        es_bloqueo: boolean;
+        motivo_bloqueo: string | null;
         fecha_hora: string;
         lugar: string;
         preferencia_recepcion_valor: string | null;
@@ -103,7 +110,7 @@ export interface Database {
         consentimiento_version: string | null;
         ajuste_plaza: number;
         duracion_minutos: number;
-      }, 'id' | 'ajuste_plaza' | 'duracion_minutos'>;
+      }, 'id' | 'ajuste_plaza' | 'duracion_minutos' | 'es_bloqueo'>;
       eventos_analitica: Table<{
         id: string;
         tipo_evento: string;
@@ -118,7 +125,15 @@ export interface Database {
       }, 'updated_at'>;
     };
     Views: { [_ in never]: never };
-    Functions: { reservar_cita_stack: { Args: { p_datos: Json }; Returns: Json } };
+    Functions: {
+      reservar_cita_stack: { Args: { p_datos: Json }; Returns: Json };
+      eliminar_inventario_admin_stack: { Args: { p_id:string; p_vinculados:boolean; p_cotizaciones:number; p_citas:number }; Returns: Json };
+      eliminar_cita_admin_stack: { Args: { p_id: string }; Returns: Json };
+      guardar_cita_admin_stack: { Args: { p_datos: Json }; Returns: Json };
+      guardar_revision_cotizacion_stack: { Args: { p_id: string; p_revision: Json }; Returns: Json };
+      actualizar_intencion_cotizacion_stack: { Args: { p_id: string; p_tipo: string; p_inventario_id: string | null }; Returns: Json };
+      aprobar_trade_in_stack: { Args: { p_cotizacion_id: string }; Returns: Json };
+    };
     Enums: { [_ in never]: never };
     CompositeTypes: { [_ in never]: never };
   };

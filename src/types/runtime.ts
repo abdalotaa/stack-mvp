@@ -17,7 +17,7 @@ export interface DisplayProduct {
   category: string; image: string; condition?: string; battery?: string;
   included?: string; id?: string; record?: DataRecord;
 }
-export interface QuoteOptions { tradeIn?: boolean; product?: DataRecord }
+export interface QuoteOptions { tradeIn?: boolean; product?: DataRecord; requestedProduct?: DataRecord }
 export interface RenderOptions { entrance?: boolean }
 export interface HttpError extends Error { status?: number; code?: string }
 export function errorMessage(error: unknown): string {
