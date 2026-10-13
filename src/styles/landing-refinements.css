@@ -1,0 +1,63 @@
+/* Shared landing tokens and readable controls, including touch and keyboard. */
+:root {
+  --footer-surface: #0b0e13;
+  --footer-text: #f1f3f7;
+  --footer-secondary: #d0d6df;
+  --footer-muted: #aeb8c8;
+  --footer-link: #e4e9f2;
+  --footer-line: #343b48;
+  --footer-focus: #8dacf9;
+  --signature-top: #f4f6fa;
+  --signature-middle: #d2d9e4;
+  --signature-bottom: #77869c;
+  --diagram-surface: #fff;
+  --diagram-text: #35445e;
+  --diagram-muted: #555d69;
+  --diagram-line: #93ace2;
+  --diagram-border: #d8e2f7;
+}
+
+body[data-theme=premium] .icon-button,
+body[data-theme=premium] .header-quote,
+body[data-theme=premium] .site-header nav a,
+body[data-theme=premium] .site-header nav button { min-height:44px; min-width:44px; }
+body[data-theme=premium] .site-header nav a,
+body[data-theme=premium] .site-header nav button { display:inline-flex; align-items:center; }
+.site-header .logo,.footer-logo { min-height:44px; display:inline-flex; flex-direction:column; justify-content:center; }
+#page .filters button { min-width:44px; min-height:44px; padding-inline:10px; }
+#page .catalog-status button,#page .section-heading>a,
+#page .inspection-copy>a,#page .product-bottom>a,
+.scene-replay button,.trade-motion-caption button { min-height:44px; display:inline-flex; align-items:center; font-size:13px; }
+#page .faq details { padding:0; }
+#page .faq summary { min-height:56px; padding:18px 0; font-size:15px; }
+#page .faq details p { padding-bottom:20px; }
+#page .family-strip small,#page .product-tag,#page .spec,#page .product-condition,
+#page .condition-footnote,#page .grade-grid small,#page .catalog-status,
+#page .hero-note,#page .inspection-editorial>span,#page .trade-in-copy>small,
+.trade-motion-caption,.trade-motion-value,.sale-motion-step,
+.sell-copy p.sale-motion-note,.inspection-motion-tag { font-size:13px; line-height:1.6; }
+#page .product-badge { font-size:12px; }
+#page .product-bottom { flex-wrap:wrap; gap:6px 12px; }
+#page .product-bottom>a { white-space:nowrap; }
+.footer-nav { gap:4px; }
+.footer-nav a,.footer-nav button,.footer-bottom>a { display:inline-flex; align-items:center; min-height:44px; font-size:14px; }
+.footer-social { min-height:44px; font-size:13px; }
+footer.site-footer .footer-bottom small { font-size:12px; }
+.footer-logo>span { font-size:10px; }
+
+@media(max-width:760px) {
+  body[data-theme=premium] .site-header { padding-inline:20px; }
+  body[data-theme=premium] .header-quote { display:none; }
+  body[data-theme=premium] .site-header.menu-open nav { display:grid; grid-template-columns:1fr 1fr; gap:4px 16px; padding:12px 20px; font-size:14px; }
+  #page .product-condition { font-size:12px; }
+  #page .product-tag { font-size:12px; min-height:0; }
+  #page .family-strip small { font-size:12px; }
+  #page .family-strip strong { font-size:15px; }
+  #page .family-strip>a { align-items:center; }
+  .trade-motion-caption { flex-wrap:wrap; gap:4px 16px; }
+  .trade-motion-caption>span { max-width:none; flex:1 1 160px; }
+  .inspection-motion-tag { font-size:12px; padding:8px; gap:5px; }
+  .sale-motion-step { font-size:12px; }
+  .footer-nav a,.footer-nav button,.footer-bottom>a { font-size:14px; }
+  .footer-social { font-size:12px; }
+}
