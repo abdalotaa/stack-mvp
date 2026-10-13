@@ -1,19 +1,21 @@
 import Head from 'next/head';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { PublicProduct } from '../types/inventory';
 import StorefrontShell from './StorefrontShell';
 
 export interface StorefrontProps { product?: PublicProduct | null; canonical?: string | null; demo?: boolean }
 
 export default function Storefront({ product, canonical, demo = false }: StorefrontProps) {
-  const started = useRef(false);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
-    // A ref prevents duplicate event registration during Strict Mode's effect replay.
-    if (started.current) return;
-    started.current = true;
-    import('../runtime/mvp-runtime').then(({ initializeMVP }) => initializeMVP({ demo }))
-      .catch((error: unknown) => { console.error('STACK initialization', error); setFailed(true); });
+    const controller = new AbortController();
+    setFailed(false);
+    import('../runtime/mvp-runtime').then(({ initializeMVP }) => {
+      if (!controller.signal.aborted) return initializeMVP({ demo, signal: controller.signal });
+    }).catch((error: unknown) => {
+      if (!controller.signal.aborted) { console.error('STACK initialization', error); setFailed(true); }
+    });
+    return () => controller.abort();
   }, [demo]);
   const title = product ? `${product.modelo} ${product.sku} | STACK` : 'STACK | Compra y vende tecnología';
   const description = product

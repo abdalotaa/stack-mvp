@@ -17,7 +17,7 @@ export default function StorefrontShell({ children }: { children?: ReactNode }) 
   </aside>
   <header className="site-header">
     <a className="logo" href="#" aria-label="STACK inicio">STACK<span>TECNOLOGÍA PREMIUM</span></a>
-    <nav aria-label="Principal"><a href="#equipos">Comprar</a><button data-sell>Vender mi equipo</button><a href="#trade-in">Trade In</a><a href="#proceso">Cómo funciona</a></nav>
+    <nav aria-label="Principal"><a href="#equipos">Ver catálogo</a><button data-sell>Cotizar mi equipo</button><a href="#trade-in">Trade In</a><a href="#proceso">Cómo funciona</a></nav>
     <div className="header-tools"><button className="icon-button" id="search-toggle" title="Buscar equipos" aria-label="Buscar equipos"><i data-lucide="search"></i></button><button className="icon-button header-account" data-sell title="Cotizar mi equipo" aria-label="Cotizar mi equipo"><i data-lucide="user-round"></i></button><button className="header-quote" data-sell>Cotizar mi equipo</button><button className="icon-button mobile-menu" id="menu-toggle" title="Abrir menú" aria-label="Abrir menú" aria-expanded={false}><i data-lucide="menu"></i></button></div>
   </header>
   <main id="page">{children}</main>
@@ -25,9 +25,19 @@ export default function StorefrontShell({ children }: { children?: ReactNode }) 
   <main id="product-page" hidden={true}></main>
   <main id="admin-page" hidden={true}></main>
   <main id="legal-page" hidden={true}></main>
-  <footer><a className="logo" href="/">STACK<span>TECNOLOGÍA PREMIUM</span></a><p>Buenas historias. Mejores equipos.</p><a href="https://www.facebook.com/p/STACK-Tecnolog%C3%ADa-premium-61588497751779/" target="_blank" rel="noreferrer">Encuéntranos en Facebook <i data-lucide="arrow-up-right"></i></a><small>Concepto visual · Inventario, precios y condiciones de ejemplo.</small></footer>
+  <footer className="site-footer">
+    <div className="footer-inner">
+      <div className="footer-main">
+        <div className="footer-brand"><a className="footer-logo" href="#" aria-label="STACK inicio">STACK<span>TECNOLOGÍA PREMIUM</span></a><p>Buenas historias.<br/>Mejores equipos.</p></div>
+        <nav className="footer-nav" aria-label="Explorar STACK"><h3>Explora STACK</h3><a href="#equipos">Ver catálogo</a><button data-sell>Cotizar mi equipo</button><a href="#trade-in">Trade-In</a><a href="#proceso">Cómo funciona</a></nav>
+        <div className="footer-contact"><h3>Hablemos</h3><a className="footer-whatsapp" data-footer-whatsapp href="https://wa.me/525646746029" target="_blank" rel="noopener noreferrer"><span>WhatsApp<span className="footer-phone" data-footer-phone>56 4674 6029</span></span><i data-lucide="arrow-up-right"></i></a><a className="footer-social" href="https://www.facebook.com/p/STACK-Tecnolog%C3%ADa-premium-61588497751779/" target="_blank" rel="noopener noreferrer" aria-label="STACK en Facebook"><i data-lucide="facebook"></i><span>Encuéntranos en Facebook</span><i data-lucide="arrow-up-right"></i></a></div>
+      </div>
+      <div className="footer-bottom"><small>Concepto visual · Inventario, precios y condiciones de ejemplo.</small><a href="#privacidad">Privacidad y condiciones<i data-lucide="arrow-up-right"></i></a></div>
+      <div className="footer-wordmark" aria-hidden="true">STACK<span className="footer-wordmark-dot"></span></div>
+    </div>
+  </footer>
   <dialog id="modal"><button className="icon-button close" aria-label="Cerrar"><i data-lucide="x"></i></button><div id="modal-content"></div></dialog>
-  <div className="site-legal"><a href="#privacidad">Privacidad y condiciones</a></div>
+
 
   </>;
 }

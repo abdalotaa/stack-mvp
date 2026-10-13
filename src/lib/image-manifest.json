@@ -1,0 +1,272 @@
+{
+  "/assets/dell-laptop.png": {
+    "width": 1200,
+    "height": 948,
+    "variants": [
+      {
+        "width": 320,
+        "src": "/assets/optimized/dell-laptop-320.webp"
+      },
+      {
+        "width": 640,
+        "src": "/assets/optimized/dell-laptop-640.webp"
+      },
+      {
+        "width": 1200,
+        "src": "/assets/optimized/dell-laptop-1200.webp"
+      }
+    ]
+  },
+  "/assets/ipad-air.jpg": {
+    "width": 980,
+    "height": 551,
+    "variants": [
+      {
+        "width": 320,
+        "src": "/assets/optimized/ipad-air-320.webp"
+      },
+      {
+        "width": 640,
+        "src": "/assets/optimized/ipad-air-640.webp"
+      },
+      {
+        "width": 980,
+        "src": "/assets/optimized/ipad-air-980.webp"
+      }
+    ]
+  },
+  "/assets/ipad-blue.jpg": {
+    "width": 980,
+    "height": 980,
+    "variants": [
+      {
+        "width": 320,
+        "src": "/assets/optimized/ipad-blue-320.webp"
+      },
+      {
+        "width": 640,
+        "src": "/assets/optimized/ipad-blue-640.webp"
+      },
+      {
+        "width": 980,
+        "src": "/assets/optimized/ipad-blue-980.webp"
+      }
+    ]
+  },
+  "/assets/ipad-pink.jpg": {
+    "width": 980,
+    "height": 980,
+    "variants": [
+      {
+        "width": 320,
+        "src": "/assets/optimized/ipad-pink-320.webp"
+      },
+      {
+        "width": 640,
+        "src": "/assets/optimized/ipad-pink-640.webp"
+      },
+      {
+        "width": 980,
+        "src": "/assets/optimized/ipad-pink-980.webp"
+      }
+    ]
+  },
+  "/assets/ipad-pro.jpg": {
+    "width": 980,
+    "height": 980,
+    "variants": [
+      {
+        "width": 320,
+        "src": "/assets/optimized/ipad-pro-320.webp"
+      },
+      {
+        "width": 640,
+        "src": "/assets/optimized/ipad-pro-640.webp"
+      },
+      {
+        "width": 980,
+        "src": "/assets/optimized/ipad-pro-980.webp"
+      }
+    ]
+  },
+  "/assets/iphone-14-plus.jpg": {
+    "width": 653,
+    "height": 914,
+    "variants": [
+      {
+        "width": 320,
+        "src": "/assets/optimized/iphone-14-plus-320.webp"
+      },
+      {
+        "width": 640,
+        "src": "/assets/optimized/iphone-14-plus-640.webp"
+      },
+      {
+        "width": 653,
+        "src": "/assets/optimized/iphone-14-plus-653.webp"
+      }
+    ]
+  },
+  "/assets/iphone-14.jpg": {
+    "width": 653,
+    "height": 914,
+    "variants": [
+      {
+        "width": 320,
+        "src": "/assets/optimized/iphone-14-320.webp"
+      },
+      {
+        "width": 640,
+        "src": "/assets/optimized/iphone-14-640.webp"
+      },
+      {
+        "width": 653,
+        "src": "/assets/optimized/iphone-14-653.webp"
+      }
+    ]
+  },
+  "/assets/iphone-15.jpg": {
+    "width": 980,
+    "height": 700,
+    "variants": [
+      {
+        "width": 320,
+        "src": "/assets/optimized/iphone-15-320.webp"
+      },
+      {
+        "width": 640,
+        "src": "/assets/optimized/iphone-15-640.webp"
+      },
+      {
+        "width": 980,
+        "src": "/assets/optimized/iphone-15-980.webp"
+      }
+    ]
+  },
+  "/assets/iphone-hero.png": {
+    "width": 1000,
+    "height": 1000,
+    "variants": [
+      {
+        "width": 320,
+        "src": "/assets/optimized/iphone-hero-320.webp"
+      },
+      {
+        "width": 640,
+        "src": "/assets/optimized/iphone-hero-640.webp"
+      },
+      {
+        "width": 1000,
+        "src": "/assets/optimized/iphone-hero-1000.webp"
+      }
+    ]
+  },
+  "/assets/iphone-pro.png": {
+    "width": 1000,
+    "height": 1000,
+    "variants": [
+      {
+        "width": 320,
+        "src": "/assets/optimized/iphone-pro-320.webp"
+      },
+      {
+        "width": 640,
+        "src": "/assets/optimized/iphone-pro-640.webp"
+      },
+      {
+        "width": 1000,
+        "src": "/assets/optimized/iphone-pro-1000.webp"
+      }
+    ]
+  },
+  "/assets/lenovo-thinkpad.png": {
+    "width": 1024,
+    "height": 575,
+    "variants": [
+      {
+        "width": 320,
+        "src": "/assets/optimized/lenovo-thinkpad-320.webp"
+      },
+      {
+        "width": 640,
+        "src": "/assets/optimized/lenovo-thinkpad-640.webp"
+      },
+      {
+        "width": 1024,
+        "src": "/assets/optimized/lenovo-thinkpad-1024.webp"
+      }
+    ]
+  },
+  "/assets/macbook-air.jpg": {
+    "width": 980,
+    "height": 861,
+    "variants": [
+      {
+        "width": 320,
+        "src": "/assets/optimized/macbook-air-320.webp"
+      },
+      {
+        "width": 640,
+        "src": "/assets/optimized/macbook-air-640.webp"
+      },
+      {
+        "width": 980,
+        "src": "/assets/optimized/macbook-air-980.webp"
+      }
+    ]
+  },
+  "/assets/macbook-pro.jpg": {
+    "width": 980,
+    "height": 551,
+    "variants": [
+      {
+        "width": 320,
+        "src": "/assets/optimized/macbook-pro-320.webp"
+      },
+      {
+        "width": 640,
+        "src": "/assets/optimized/macbook-pro-640.webp"
+      },
+      {
+        "width": 980,
+        "src": "/assets/optimized/macbook-pro-980.webp"
+      }
+    ]
+  },
+  "/assets/trade-in-equipo-actual.png": {
+    "width": 2560,
+    "height": 2560,
+    "variants": [
+      {
+        "width": 320,
+        "src": "/assets/optimized/trade-in-equipo-actual-320.webp"
+      },
+      {
+        "width": 640,
+        "src": "/assets/optimized/trade-in-equipo-actual-640.webp"
+      },
+      {
+        "width": 1280,
+        "src": "/assets/optimized/trade-in-equipo-actual-1280.webp"
+      }
+    ]
+  },
+  "/assets/trade-in-equipo-siguiente.png": {
+    "width": 1000,
+    "height": 1000,
+    "variants": [
+      {
+        "width": 320,
+        "src": "/assets/optimized/trade-in-equipo-siguiente-320.webp"
+      },
+      {
+        "width": 640,
+        "src": "/assets/optimized/trade-in-equipo-siguiente-640.webp"
+      },
+      {
+        "width": 1000,
+        "src": "/assets/optimized/trade-in-equipo-siguiente-1000.webp"
+      }
+    ]
+  }
+}
