@@ -23,9 +23,9 @@ test('Aviso MOCK exige desarrollo y origen local; nunca habilita producción', (
 
 test('El patrón HTML de WhatsApp acepta teléfonos con formato y rechaza letras', async () => {
   const { readFile } = await import('node:fs/promises');
-  const source = await readFile(new URL('../src/runtime/mvp-runtime.ts', import.meta.url), 'utf8');
+  const source = await readFile(new URL('../src/runtime/customer-flow.ts', import.meta.url), 'utf8');
   const patterns = [...source.matchAll(/pattern="(\[\+0-9[^\"]+)"/g)];
-  assert.equal(patterns.length, 2);
+  assert.equal(patterns.length, 1);
   for (const [, encoded] of patterns) {
     const pattern = new RegExp(`^(?:${encoded.replaceAll('&#32;', ' ').replaceAll('\\\\', '\\')})$`, 'v');
     assert.equal(pattern.test('5500000000'), true);

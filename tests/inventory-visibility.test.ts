@@ -13,7 +13,7 @@ test('Ocultar y volver a mostrar conservan el estado, cotizaciones y citas del e
  setLocalInventoryVisibility(db,'i',true);assert.equal(isInventoryPublished(db.inventario[0]),true);assert.equal(db.inventario.length,1);
 });
 test('No permite seleccionar un equipo oculto en un nuevo Trade-In',()=>{
- const db=fixture();db.inventario[0].estado='Stock';db.inventario[0].visible_catalogo=false;db.cotizaciones_leads=[{id:'q',estado_cotizacion:'Pendiente',tipo_operacion:'Trade-In'}];
+ const db=fixture();db.citas=[];db.inventario[0].estado='Stock';db.inventario[0].visible_catalogo=false;db.cotizaciones_leads=[{id:'q',estado_cotizacion:'Pendiente',tipo_operacion:'Trade-In'}];
  assert.throws(()=>updateLocalQuoteIntent(db,'q','Trade-In','i'),/no está disponible/);
 });
 test('Rechaza visibilidad inválida y equipos inexistentes sin alterar inventario',()=>{

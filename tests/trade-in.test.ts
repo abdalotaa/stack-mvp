@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { approveLocalTradeIn, acceptLocalQuote, updateLocalQuoteIntent } from '../src/lib/trade-in.ts';
 import C from '../src/lib/core.ts';
+import { quoteReadyForAppointment, quoteDisplayStatus, saveLocalAdminAppointment } from '../src/lib/admin-scheduling.ts';
 import type { LocalDatabase } from '../src/types/runtime.ts';
 
 function fixture(): LocalDatabase {
@@ -14,6 +15,7 @@ test('Aprobación local aparta solo el equipo solicitado y no cambia la cita; re
   const db=fixture();approveLocalTradeIn(db,'quote');
   assert.equal(db.inventario[0].estado,'Apartado');
   assert.ok(db.cotizaciones_leads[0].trade_in_aprobado_en);
+  assert.equal(db.cotizaciones_leads[0].resultado_operacion,'Pendiente');
   assert.equal(db.citas[0].estado_cita,'Agendada');
   db.inventario[0].estado='Vendido';approveLocalTradeIn(db,'quote');
   assert.equal(db.inventario[0].estado,'Vendido');
@@ -37,7 +39,7 @@ test('El botón de Trade-In rechaza ventas; aceptar permite revisión sin cita',
   const db=fixture();db.cotizaciones_leads[0].tipo_operacion='Venta a STACK';
   assert.throws(()=>approveLocalTradeIn(db,'quote'),/No encontramos/);
   db.cotizaciones_leads[0].tipo_operacion='Trade-In';db.citas=[];
-  assert.equal(approveLocalTradeIn(db,'quote').resultado_operacion,'Aceptado');
+  assert.equal(approveLocalTradeIn(db,'quote').resultado_operacion,'Pendiente');
 });
 
 test('Aceptado en venta confirma revisión sin afectar inventario ni cerrar compra',()=>{
@@ -53,6 +55,16 @@ test('Selección se guarda antes de agendar y no permite cambiar un apartado ace
  assert.throws(()=>updateLocalQuoteIntent(db,'quote','Trade-In','item'),/no se puede cambiar/);
 });
 test('Pasar a venta limpia el equipo solicitado sin apartarlo',()=>{
- const db=fixture();updateLocalQuoteIntent(db,'quote','Venta a STACK',null);
+ const db=fixture();db.citas=[];updateLocalQuoteIntent(db,'quote','Venta a STACK',null);
  assert.equal(db.cotizaciones_leads[0].inventario_id,null);assert.equal(db.inventario[0].estado,'Stock');
+});
+
+
+test('Autorizar revisar el Trade-In conserva Pendiente, aparta el equipo y habilita agendar con el contacto',()=>{
+ const db=fixture();db.citas=[];const q=db.cotizaciones_leads[0];q.cliente_nombre='Prueba';q.cliente_whatsapp='5500000000';
+ assert.equal(quoteReadyForAppointment(q),false);assert.equal(quoteDisplayStatus(q),'Pendiente');
+ approveLocalTradeIn(db,'quote');
+ assert.equal(q.resultado_operacion,'Pendiente');assert.equal(quoteDisplayStatus(q),'Pendiente');assert.equal(quoteReadyForAppointment(q),true);
+ const appointment=saveLocalAdminAppointment(db,{cotizacion_id:q.id,fecha_hora:'2030-10-15T10:00:00-06:00',lugar:'Tienda STACK',estado_cita:'Pendiente de confirmación'},Date.parse('2030-10-14T00:00:00Z'));
+ assert.equal(appointment.cliente_whatsapp,q.cliente_whatsapp);assert.equal(appointment.inventario_id,'item');assert.equal(db.inventario[0].estado,'Apartado');assert.equal(q.resultado_operacion,'Pendiente');
 });

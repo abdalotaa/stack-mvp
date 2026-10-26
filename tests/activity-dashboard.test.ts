@@ -48,3 +48,13 @@ test('Historial traduce equipos y dispositivos; filtros y contenido se escapan',
   assert.ok(!html.includes('<h5>Se confirmó una cita</h5>'));
   assert.ok(html.includes('value="Todas"'));
 });
+
+test('Solicitudes guardadas no se presentan como confirmaciones; conteos operativos usan estados reales',()=>{
+  const snapshot=data();snapshot.citas=[{estado_cita:'Pendiente de confirmación'},{estado_cita:'Agendada'},{estado_cita:'Asistió'},{es_bloqueo:true,estado_cita:'Agendada'}];
+  const html=renderActivityDashboard(snapshot,{period:'7',category:'Todas',limit:12},true,0,now);
+  assert.match(html,/Solicitudes de cita recibidas/);
+  assert.match(html,/Se recibió una solicitud de cita/);
+  assert.doesNotMatch(html,/Citas confirmadas/);
+  assert.match(html,/Confirmadas por atender<\/dt><dd>1/);
+  assert.match(html,/Esperan confirmación<\/dt><dd>1/);
+});

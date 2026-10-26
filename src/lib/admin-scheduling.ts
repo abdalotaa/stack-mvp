@@ -1,12 +1,18 @@
 import type { Config } from './core.ts';
 import type { DataRecord, LocalDatabase } from '../types/runtime.ts';
+import { applyReservationDecision, closureReason, closeLocalQuote } from './admin-follow-up.ts';
 
 export const inactiveAppointmentStatuses = ['Cancelada', 'No asistió', 'No_Show', 'cancelada'];
 export const closedQuoteResults = ['Compra concretada', 'Compra no concretada'];
 export function normalizeQuoteResult(result: string): string {
   return result === 'Cancelar / declinar' ? 'Compra no concretada' : result;
 }
+export function quoteReadyForAppointment(quote: DataRecord) {
+  if (closedQuoteResults.includes(quote.resultado_operacion)) return false;
+  return quote.resultado_operacion === 'Aceptado' || (quote.tipo_operacion === 'Trade-In' && !!quote.trade_in_aprobado_en);
+}
 export function quoteDisplayStatus(quote: DataRecord) {
+  if (quote.tipo_operacion === 'Trade-In' && !closedQuoteResults.includes(quote.resultado_operacion) && quote.estado_cotizacion !== 'Rechazada') return 'Pendiente';
   return quote.resultado_operacion === 'Aceptado' ? 'En trato' : closedQuoteResults.includes(quote.resultado_operacion) ? quote.resultado_operacion : quote.estado_cotizacion || 'Pendiente';
 }
 export function groupQuotes(quotes: DataRecord[]) {
@@ -32,6 +38,31 @@ const localParts = (value: number) => Object.fromEntries(new Intl.DateTimeFormat
   timeZone: 'America/Mexico_City', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
 }).formatToParts(new Date(value)).map(p => [p.type, p.value]));
 export function saveLocalAdminAppointment(db: LocalDatabase, input: DataRecord, now = Date.now()) {
+  const next = structuredClone(db);
+  const old = next.citas.find(c => c.id === input.id);
+  const closing = input.cerrar_operacion === true;
+  if (old?.seguimiento_cerrado_en && !closing && !['Cancelada','No asistió','Completada'].includes(input.estado_cita || old.estado_cita)) throw new Error('Esta operación ya está cerrada. Crea una nueva solicitud para continuar.');
+  if (closing && (!old || old.es_bloqueo)) throw new Error('Selecciona una cita de cliente para cerrar.');
+  const status = closing ? (['Asistió','Completada'].includes(old!.estado_cita) ? 'Completada' : ['No asistió','No_Show'].includes(old!.estado_cita) ? 'No asistió' : 'Cancelada') : input.estado_cita;
+  const candidate = saveAppointment(next, {...input, estado_cita:status}, now);
+  const row = next.citas.find(c=>c.id===candidate.id)!;
+  if (closing) {
+    const reason = closureReason(input);
+    if (row.cotizacion_id) closeLocalQuote(next,row.cotizacion_id,input,now);
+    else {
+      applyReservationDecision(next,input,row.inventario_id,row.id);
+      Object.assign(row,{seguimiento_cerrado_en:new Date(now).toISOString(),motivo_cierre:reason});
+    }
+  } else if (!row.es_bloqueo && ['Cancelada','No asistió'].includes(row.estado_cita)) {
+    applyReservationDecision(next,input,row.inventario_id,row.id,row.cotizacion_id);
+  }
+  if (input.decision_apartado) row.decision_apartado=input.decision_apartado;
+  const saved=next.citas.find(c=>c.id===row.id)!;
+  Object.assign(db,next);
+  return saved;
+}
+
+function saveAppointment(db: LocalDatabase, input: DataRecord, now: number) {
   const old = input.id ? db.citas.find(c => c.id === input.id) : undefined;
   if (input.id && !old) throw new Error('Cita no encontrada.');
   const block = old ? !!old.es_bloqueo : input.es_bloqueo === true;
@@ -39,11 +70,11 @@ export function saveLocalAdminAppointment(db: LocalDatabase, input: DataRecord, 
   const quote = quoteId ? db.cotizaciones_leads.find(q => q.id === quoteId) : undefined;
   if (quoteId && !quote) throw new Error('Cotización no encontrada.');
   if (!old && quote?.inventario_id && db.inventario.some(i=>i.id===quote.inventario_id&&i.eliminado_en)) throw new Error('Este equipo fue eliminado.');
-  if (!old && quote && quote.resultado_operacion !== 'Aceptado') throw new Error('Acepta la recepción antes de agendar desde la cotización.');
+  if (!old && quote && !quoteReadyForAppointment(quote)) throw new Error('Acepta la recepción antes de agendar desde la cotización.');
   if (!old && quote && db.citas.some(c => c.cotizacion_id === quote.id && !inactiveAppointmentStatuses.includes(c.estado_cita))) throw new Error('La cotización ya tiene una cita. Edita o reprograma la existente.');
   const start = Date.parse(input.fecha_hora || old?.fecha_hora);
   const status = input.estado_cita || old?.estado_cita || 'Agendada';
-  if (!['Agendada', 'Asistió', 'No asistió', 'Cancelada', 'Completada'].includes(status)) throw new Error('Estado de cita inválido.');
+  if (!['Pendiente de confirmación', 'Agendada', 'Asistió', 'No asistió', 'Cancelada', 'Completada'].includes(status)) throw new Error('Estado de cita inválido.');
   const duration = block ? ((input.fin_bloqueo?Date.parse(input.fin_bloqueo):Date.parse(old?.fecha_hora)+Number(old?.duracion_minutos)*60000) - start) / 60000 : Number(old?.duracion_minutos || db.config.duracion_cita);
   if (!Number.isFinite(start) || !Number.isInteger(duration) || duration < 1 || duration > 1440) throw new Error('Revisa el inicio y el fin del horario.');
   if ((!old || start !== Date.parse(old.fecha_hora)) && start <= now) throw new Error('Elige un horario futuro.');

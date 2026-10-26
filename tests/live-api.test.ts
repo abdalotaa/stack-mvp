@@ -49,7 +49,8 @@ test('API filtra inventario, verifica administradores y protege cotizaciones', a
     if ((req.url || '').startsWith('/rest/v1/cotizaciones_leads?') && req.method==='GET')return send([{id:'12345678-1234-1234-1234-123456789012',tipo_operacion:'Trade-In'}]);
     if (req.url === '/rest/v1/rpc/eliminar_inventario_admin_stack'){writes.push(value);return send({id:value.p_id,cotizaciones:value.p_cotizaciones,citas:value.p_citas});}
     if (req.url === '/rest/v1/rpc/eliminar_cita_admin_stack'){writes.push(value);return send({id:value.p_id,es_bloqueo:false});}
-    if (req.url === '/rest/v1/rpc/guardar_cita_admin_stack'){writes.push(value);return send({...value.p_datos,id:value.p_datos.id||'12345678-1234-1234-1234-123456789088'});}
+    if (req.url === '/rest/v1/rpc/atender_cita_admin_stack'){writes.push(value);return send({...value.p_datos,id:value.p_datos.id||'12345678-1234-1234-1234-123456789088'});}
+    if (req.url === '/rest/v1/rpc/cerrar_cotizacion_admin_stack'){writes.push(value);return send({id:value.p_id,resultado_operacion:'Compra no concretada',...value.p_datos});}
     if (req.url === '/rest/v1/rpc/guardar_revision_cotizacion_stack' || req.url === '/rest/v1/rpc/actualizar_intencion_cotizacion_stack') {
       writes.push(value);return send({id:value.p_id,...value.p_revision,inventario_id:value.p_inventario_id});
     }
@@ -160,8 +161,8 @@ test('API filtra inventario, verifica administradores y protege cotizaciones', a
     assert.deepEqual(writes.at(-1),{p_cotizacion_id:quote.id});
     assert.equal((await post('/api/admin/cotizaciones_leads',{id:quote.id,resultado_operacion:'Aceptado'},'admin-test')).status,200);
     assert.deepEqual(writes.at(-1),{p_id:quote.id,p_revision:{resultado_operacion:'Aceptado'}});
-    assert.equal((await post('/api/admin/cotizaciones_leads',{id:quote.id,resultado_operacion:'Cancelar / declinar',clasificacion_validada:'A'},'admin-test')).status,200);
-    assert.deepEqual(writes.at(-1),{p_id:quote.id,p_revision:{resultado_operacion:'Compra no concretada',clasificacion_validada:'A'}});
+    assert.equal((await post('/api/admin/cotizaciones_leads',{id:quote.id,resultado_operacion:'Cancelar / declinar',motivo_cierre:'El cliente no desea continuar',decision_apartado:'conservar'},'admin-test')).status,200);
+    assert.deepEqual(writes.at(-1),{p_id:quote.id,p_datos:{motivo_cierre:'El cliente no desea continuar',decision_apartado:'conservar'}});
     assert.equal((await post(`/api/cotizaciones/${quote.id}/intencion`,{access:'x'.repeat(64),tipo_operacion:'Trade-In',inventario_id:'12345678-1234-1234-1234-123456789017'})).status,403);
     assert.equal((await post(`/api/cotizaciones/${quote.id}/intencion`,{access:quote.access,tipo_operacion:'Trade-In',inventario_id:'12345678-1234-1234-1234-123456789017'})).status,200);
     assert.equal(writes.at(-1)?.p_inventario_id,'12345678-1234-1234-1234-123456789017');

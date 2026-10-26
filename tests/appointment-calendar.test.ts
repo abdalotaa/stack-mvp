@@ -57,3 +57,13 @@ test('Bloque interno ocupa su duración real y el detalle permite editar sin exp
  const html=renderAppointmentCalendar(data,{month:'2030-10',day:'2030-10-15',status:'Todas',appointmentId:'block'});
  assert.match(html,/12:00 – 14:00/);assert.match(html,/Editar \/ reprogramar bloqueo/);assert.match(html,/Eliminar bloqueo/);assert.match(html,/internal-block/);
 });
+
+
+test('WhatsApp de la cita o de la cotización solo aparece al abrir el detalle',()=>{
+ const data:LocalDatabase={config:C.defaults,inventario:[],precios_referencia:[],eventos_analitica:[],cotizaciones_leads:[{id:'q',cliente_whatsapp:'5512345678'}],citas:[{id:'a',cotizacion_id:'q',fecha_hora:'2030-10-15T10:00:00-06:00',estado_cita:'Pendiente de confirmación'}]};
+ const state={month:'2030-10',day:'2030-10-15',status:'Todas'};
+ assert.doesNotMatch(renderAppointmentCalendar(data,state),/5512345678/);
+ assert.match(renderAppointmentCalendar(data,{...state,appointmentId:'a'}),/<dt>WhatsApp<\/dt><dd>5512345678<\/dd>/);
+ data.citas[0].cliente_whatsapp='5500000000';
+ assert.match(renderAppointmentCalendar(data,{...state,appointmentId:'a'}),/5500000000/);
+});

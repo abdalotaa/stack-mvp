@@ -17,7 +17,7 @@ export function acceptLocalQuote(db: LocalDatabase, quoteId: string) {
     item.estado = 'Apartado';
     quote.trade_in_aprobado_en = new Date().toISOString();
   }
-  quote.resultado_operacion = 'Aceptado';
+  quote.resultado_operacion = quote.tipo_operacion === 'Trade-In' ? 'Pendiente' : 'Aceptado';
   return quote;
 }
 
@@ -31,7 +31,7 @@ export function approveLocalTradeIn(db: LocalDatabase, quoteId: string) {
 
 export function updateLocalQuoteIntent(db: LocalDatabase, quoteId: string, type: string, itemId: string | null) {
   const quote = db.cotizaciones_leads.find(q => q.id === quoteId);
-  if (!quote || quote.estado_cotizacion !== 'Pendiente' || quote.trade_in_aprobado_en || quote.resultado_operacion === 'Aceptado') {
+  if (!quote || quote.estado_cotizacion !== 'Pendiente' || quote.trade_in_aprobado_en || quote.resultado_operacion === 'Aceptado' || db.citas.some(c=>c.cotizacion_id===quoteId && !['Cancelada','No asistió','No_Show','cancelada'].includes(c.estado_cita))) {
     throw new Error('Esta cotización ya fue aceptada o agendada y no se puede cambiar el equipo solicitado.');
   }
   if (!['Venta a STACK', 'Trade-In'].includes(type)) throw new Error('Tipo de cotización inválido.');

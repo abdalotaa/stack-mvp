@@ -74,13 +74,13 @@ const nextSlot=slot.replace('T10:00:00','T10:30:00');
 await db.exec('set role service_role');
 await assert.rejects(db.query('select public.reservar_cita_stack($1::jsonb)',[JSON.stringify({tipo:'Venta a STACK',cotizacion_id:noOffer.id,fecha_hora:nextSlot,lugar:'Angelópolis',preferencia_recepcion_valor:'Efectivo',consentimiento_version:'prueba'})]), /Cotización no disponible/);
 await db.exec('reset role');
-const quote=(await db.query("insert into public.cotizaciones_leads(cliente_nombre,cliente_whatsapp,equipo_marca,equipo_modelo,monto_oferta_preliminar) values('Prueba','5500000000','Apple','iPhone 15',5001) returning id")).rows[0];
+const quote=(await db.query("insert into public.cotizaciones_leads(cliente_nombre,cliente_whatsapp,equipo_familia,equipo_marca,equipo_modelo,especificaciones_declaradas,monto_oferta_preliminar) values('Prueba','5500000000','iPhone','Apple','iPhone 15','{\"funcional\":\"Sí\",\"bloqueo\":\"No\",\"pantalla_rota\":\"No\",\"piezas_cambiadas\":\"No\",\"bateria\":90}',5001) returning id")).rows[0];
 const tradeItem=(await db.query("insert into public.inventario(marca,familia,modelo,precio_publicacion) values('Apple','iPhone','Trade-In',9000) returning id")).rows[0];
 await db.exec('set role service_role');
 const trade=(await db.query('select public.reservar_cita_stack($1::jsonb) as result',[JSON.stringify({tipo:'Venta a STACK',cotizacion_id:quote.id,inventario_id:tradeItem.id,fecha_hora:nextSlot,lugar:'Angelópolis',preferencia_recepcion_valor:'Trade-In',consentimiento_version:'prueba',ajuste_plaza:9999,duracion_minutos:120})])).rows[0].result;
 assert.equal(Number(trade.ajuste_plaza),100); assert.equal(trade.duracion_minutos,30);
 await db.exec('reset role');
-assert.equal((await db.query('select estado_cotizacion from public.cotizaciones_leads where id=$1',[quote.id])).rows[0].estado_cotizacion,'Aceptada');
+assert.equal((await db.query('select estado_cotizacion from public.cotizaciones_leads where id=$1',[quote.id])).rows[0].estado_cotizacion,'Pendiente');
 assert.equal((await db.query('select estado from public.inventario where id=$1',[tradeItem.id])).rows[0].estado,'Stock', 'Trade-In debe esperar aprobación sin apartar inventario');
 // Simulate a pre-existing GENERATED metric; activation must support it.
 await db.exec('alter table public.inventario drop column utilidad_calculada; alter table public.inventario add column utilidad_calculada numeric generated always as (precio_final_venta-costo) stored');
@@ -335,4 +335,44 @@ assert.deepEqual((await db.query('select * from public.cotizaciones_leads where 
 assert.equal((await db.query('select * from public.citas where id=$1',[hiddenTrade.id])).rows.length,1);
 await db.exec(deletionMigration);
 console.log('Eliminar inventario verificado: permiso restringido; conteos y rollback; eliminación vinculada libera horario; solo producto conserva vínculos; venta y SKU preservados; no republicación ni nuevas reservas.');
+
+const requestMigration=fs.readFileSync(new URL('../../supabase/migrations/20261021000000_solicitudes_cita.sql',import.meta.url),'utf8');
+await db.exec(requestMigration);await db.exec(requestMigration);
+const requestFix=fs.readFileSync(new URL('../../supabase/migrations/20261021010000_solicitudes_pendientes.sql',import.meta.url),'utf8');
+await db.exec(requestFix);await db.exec(requestFix);
+const batteryFix=fs.readFileSync(new URL('../../supabase/migrations/20261021020000_revision_sin_bateria.sql',import.meta.url),'utf8');
+await db.exec(batteryFix);await db.exec(batteryFix);
+const reviewFix=fs.readFileSync(new URL('../../supabase/migrations/20261021030000_revision_trade_in_pendiente.sql',import.meta.url),'utf8');
+await db.exec(reviewFix);await db.exec(reviewFix);
+const requestItem=(await db.query("insert into public.inventario(marca,familia,modelo,precio_publicacion) values('Apple','iPhone','Interés pendiente',9000) returning id")).rows[0];
+const requestQuote=(await db.query(`insert into public.cotizaciones_leads(cliente_nombre,cliente_whatsapp,equipo_familia,equipo_marca,equipo_modelo,tipo_operacion,clasificacion_declarada,especificaciones_declaradas,monto_oferta_preliminar)
+values('Cliente solicitud','5511111111','iPhone','Apple','Sin referencia','Trade-In','A','{"funcional":"Sí","bloqueo":"No","pantalla_rota":"No","piezas_cambiadas":"No","bateria":90}',null) returning id`)).rows[0];
+const requestDay=new Date(Date.parse(adminDay+'T12:00:00Z')+7*86400000).toISOString().slice(0,10);
+const requestTime=requestDay+'T10:00:00-06:00';
+await db.exec("alter table public.cotizaciones_leads add constraint solicitud_no_aceptada_test check (estado_cotizacion is distinct from 'Aceptada') not valid");
+const requestPayload={tipo:'Venta a STACK',cotizacion_id:requestQuote.id,inventario_id:requestItem.id,fecha_hora:requestTime,lugar:'Tienda STACK',preferencia_recepcion_valor:'Trade-In',consentimiento_version:'mock-local-v1',mock_local:true};
+const pendingRequest=(await db.query('select public.reservar_cita_stack($1::jsonb) as result',[JSON.stringify(requestPayload)])).rows[0].result;
+assert.equal((await db.query('select estado_cotizacion from public.cotizaciones_leads where id=$1',[requestQuote.id])).rows[0].estado_cotizacion,'Pendiente');
+await assert.rejects(db.query('select public.actualizar_intencion_cotizacion_stack($1,$2,$3)',[requestQuote.id,'Venta a STACK',null]),/aceptada para revisión/);
+assert.equal(pendingRequest.estado_cita,'Pendiente de confirmación');assert.equal(pendingRequest.inventario_id,requestItem.id);
+const storedRequest=(await db.query('select * from public.citas where id=$1',[pendingRequest.id])).rows[0];
+assert.equal(storedRequest.cliente_whatsapp,'5511111111');assert.equal(new Date(storedRequest.fecha_hora).getTime(),Date.parse(requestTime));
+assert.equal((await db.query('select estado from public.inventario where id=$1',[requestItem.id])).rows[0].estado,'Stock');
+await assert.rejects(db.query('select public.reservar_cita_stack($1::jsonb)',[JSON.stringify(requestPayload)]),/Horario ocupado/);
+await db.query('select public.guardar_revision_cotizacion_stack($1,$2::jsonb)',[requestQuote.id,JSON.stringify({resultado_operacion:'Aceptado',clasificacion_validada:'A'})]);
+const afterReview=(await db.query('select * from public.cotizaciones_leads where id=$1',[requestQuote.id])).rows[0];
+assert.equal(afterReview.resultado_operacion,'Pendiente');assert.ok(afterReview.trade_in_aprobado_en);
+assert.equal((await db.query('select estado from public.inventario where id=$1',[requestItem.id])).rows[0].estado,'Apartado');
+const confirmedRequest=await adminSave({id:pendingRequest.id,estado_cita:'Agendada'});
+assert.equal(confirmedRequest.estado_cita,'Agendada');assert.equal(new Date(confirmedRequest.fecha_hora).getTime(),Date.parse(requestTime));
+assert.equal((await db.query('select count(*)::integer as count from public.citas where cotizacion_id=$1',[requestQuote.id])).rows[0].count,1);
+console.log('Solicitudes pendientes verificadas: sin referencia, equipo y contacto vinculados, horario conservado y bloqueado, aceptación y confirmación sin duplicados.');
+
+const consoleQuote=(await db.query(`insert into public.cotizaciones_leads(cliente_nombre,cliente_whatsapp,equipo_familia,equipo_marca,equipo_modelo,tipo_operacion,clasificacion_declarada,especificaciones_declaradas,monto_oferta_preliminar)
+values('Solicitud consola','5500000000','Consolas','Sony','PlayStation 5','Trade-In','A','{"funcional":"Sí","bloqueo":"No","pantalla_rota":"No","piezas_cambiadas":"No"}',null) returning id`)).rows[0];
+const consoleItem=(await db.query("insert into public.inventario(marca,familia,modelo,precio_publicacion) values('Apple','MacBook','Equipo para consola',12500) returning id")).rows[0];
+const consoleRequest=(await db.query('select public.reservar_cita_stack($1::jsonb) as result',[JSON.stringify({...requestPayload,cotizacion_id:consoleQuote.id,inventario_id:consoleItem.id,fecha_hora:requestDay+'T11:00:00-06:00'})])).rows[0].result;
+assert.equal(consoleRequest.estado_cita,'Pendiente de confirmación');
+assert.equal((await db.query('select estado_cotizacion from public.cotizaciones_leads where id=$1',[consoleQuote.id])).rows[0].estado_cotizacion,'Pendiente');
+console.log('Consola sin campo de batería: solicitud recibida sin aprobar el Trade-In ni confirmar la cita.');
 await db.close();

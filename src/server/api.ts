@@ -1,3 +1,6 @@
+import { reviewQuoteAmount } from '../lib/quote-review.ts';
+import { validateCustomerEquipment, validateCustomerRequest, requestFingerprint, customerRequestView } from '../lib/customer-request.ts';
+import { signRequestAccess, verifyRequestAccess } from './request-access.ts';
 import { availableAppointmentSlots, normalizeQuoteResult } from '../lib/admin-scheduling.ts';
 // STACK API rules, called by Next.js. Secrets stay in the server environment.
 import crypto from 'node:crypto';
@@ -71,6 +74,40 @@ async function api(req: IncomingMessage,u: URL){
   }
   if(route==='inventario'&&method==='GET')return fetchPublicCatalog();
   if(route==='disponibilidad'&&method==='GET')return availability(u.searchParams.get('fecha'),u.searchParams.get('lugar'),await config());
+  if(route==='estimacion'&&method==='POST'){
+    const b=await body(req),c=await config();validateCustomerEquipment(b.equipo,c);
+    const result=C.oferta(equipmentData(b.equipo),await rest('precios_referencia?select=*') as Reference[],c);
+    return {...result,monto_oferta_preliminar:result.monto??null};
+  }
+  if(route==='solicitudes'&&method==='POST'){
+    const b=await body(req),c=await config();validateCustomerRequest(b,c);
+    if(!canUsePrivacy(c,req))throw new Error('STACK todavía no ha configurado un aviso de privacidad habilitado para este entorno.');
+    const purchase=b.tipo==='Compra';if(b.inventario_id)id(b.inventario_id);
+    const eq=pick(b.equipo||{},['familia','marca','modelo','capacidad','color','ram','procesador','bateria','ciclos','clasificacion','funcional','bloqueo','pantalla_rota','piezas_cambiadas','accesorios']);
+    const fingerprint=crypto.createHash('sha256').update(requestFingerprint({...b,equipo:eq})).digest('hex');
+    let quote=null;
+    if(!purchase){
+      const result=C.oferta(equipmentData(eq),await rest('precios_referencia?select=*') as Reference[],c);
+      if(b.monto_visto!=null&&(typeof b.monto_visto!=='number'||!Number.isFinite(b.monto_visto)))throw new Error('Estimado inválido.');
+      quote={cliente_nombre:b.contact.nombre.trim(),cliente_whatsapp:b.contact.whatsapp,equipo_marca:eq.marca,equipo_familia:eq.familia,equipo_modelo:eq.modelo,
+        clasificacion_declarada:eq.clasificacion,especificaciones_declaradas:eq,accesorios_declarados:eq.accesorios,monto_oferta_preliminar:result.monto??null,
+        tipo_operacion:b.preferencia_recepcion_valor==='Trade-In'?'Trade-In':'Venta a STACK',consentimiento_version:c.version_privacidad};
+    }
+    const payload={...pick(b,['tipo','inventario_id','fecha_hora','lugar','preferencia_recepcion_valor']),cliente_nombre:b.contact.nombre.trim(),cliente_whatsapp:b.contact.whatsapp,
+      consentimiento_version:c.version_privacidad,mock_local:isLocalPrivacyMock(c,req),solicitud_publica_id:b.solicitud_id,solicitud_publica_hash:fingerprint,monto_visto:b.monto_visto??null};
+    const saved=await rest<DataRecord>('rpc/enviar_solicitud_cliente_stack',{p_datos:payload,p_cotizacion:quote},'POST');
+    return {...pick(saved,['id','cotizacion_id','fecha_hora','lugar','duracion_minutos','estado_cita','tipo','preferencia_recepcion_valor','inventario_id']),seguimiento_access:signRequestAccess(id(saved.id),BOOKING_SECRET)};
+  }
+  if(route==='seguimiento'&&method==='POST'){
+    const b=await body(req);id(b.id);
+    if(!verifyRequestAccess(b.id,b.access,BOOKING_SECRET))throw Object.assign(new Error('Este enlace no es válido o ya venció. Contacta a STACK para consultar tu solicitud.'),{status:403});
+    const [appointment]=await rest(`citas?id=eq.${b.id}&select=*`);
+    if(!appointment)throw Object.assign(new Error('No encontramos esta solicitud. Contacta a STACK con tu folio.'),{status:404});
+    const [quote]=appointment.cotizacion_id?await rest(`cotizaciones_leads?id=eq.${id(appointment.cotizacion_id)}&select=equipo_modelo,especificaciones_declaradas,tipo_operacion,inventario_id,trade_in_aprobado_en,resultado_operacion`):[];
+    const itemId=appointment.inventario_id||quote?.inventario_id;
+    const [item]=itemId?await rest(`inventario?id=eq.${id(itemId)}&select=modelo,sku,especificaciones`):[];
+    return customerRequestView(appointment,quote,item);
+  }
   if(route==='cotizaciones'&&method==='POST'){
     const b=await body(req),c=await config(),eq=b.equipo;
     contact(b.contact?.nombre,b.contact?.whatsapp);if(b.consentimiento!==true)throw new Error('Acepta el aviso de privacidad para continuar.');
@@ -131,11 +168,11 @@ async function api(req: IncomingMessage,u: URL){
     }
     if(table==='eliminar-cita')return rest<DataRecord>('rpc/eliminar_cita_admin_stack',{p_id:id(b.id)},'POST');
     if(table==='agendar-cita'){
-      const clean=pick(b,['id','cotizacion_id','es_bloqueo','fecha_hora','fin_bloqueo','lugar','cliente_nombre','cliente_whatsapp','estado_cita','motivo_bloqueo']);
+      const clean=pick(b,['id','cotizacion_id','es_bloqueo','fecha_hora','fin_bloqueo','lugar','cliente_nombre','cliente_whatsapp','estado_cita','motivo_bloqueo','decision_apartado']);
       if(clean.id)id(clean.id);if(clean.cotizacion_id)id(clean.cotizacion_id);
       timestamp(clean.fecha_hora);if(clean.fin_bloqueo)timestamp(clean.fin_bloqueo);
       if(clean.es_bloqueo!==undefined && typeof clean.es_bloqueo!=='boolean')throw new Error('Tipo de agenda inválido.');
-      return rest<DataRecord>('rpc/guardar_cita_admin_stack',{p_datos:clean},'POST');
+      return rest<DataRecord>('rpc/atender_cita_admin_stack',{p_datos:clean},'POST');
     }
     if(table==='aprobar-trade-in')return rest<DataRecord>('rpc/aprobar_trade_in_stack',{p_cotizacion_id:id(b.cotizacion_id)},'POST');
     if(table==='subir-foto'){
@@ -171,11 +208,19 @@ async function api(req: IncomingMessage,u: URL){
       clean=pick(b,[...publicFields.filter(k=>!['id','sku','dias_en_inventario'].includes(k)),'estetica_score','imei','numero_serie','fecha_compra','costo','proveedor_origen','forma_pago_compra','origen','precio_minimo','precio_final_venta','comprador','forma_pago_venta','fecha_venta']);
       if(!clean.marca||!clean.modelo||!['Stock','Apartado','Vendido'].includes(clean.estado)||!['A','B','C'].includes(clean.clasificacion)||!(Number(clean.precio_publicacion)>0)||!Number.isFinite(Number(clean.costo))||Number(clean.costo)<0||!clean.fecha_compra)throw new Error('Completa los datos de inventario.');
       if(clean.estado==='Vendido'){if(!(Number(clean.precio_final_venta)>0)||!clean.comprador||!clean.forma_pago_venta)throw new Error('Completa los datos de venta.');timestamp(clean.fecha_venta);}
-    }else if(table==='citas'){if(!['Agendada','Asistió','No asistió','Cancelada','Completada'].includes(b.estado_cita))throw new Error('Estado inválido.');return rest<DataRecord>('rpc/guardar_cita_admin_stack',{p_datos:{id:id(b.id),estado_cita:b.estado_cita}},'POST');}
+    }else if(table==='citas'){
+      if(b.cerrar_operacion!==undefined && typeof b.cerrar_operacion!=='boolean')throw new Error('Cierre inválido.');
+      if(!b.cerrar_operacion && !['Pendiente de confirmación','Agendada','Asistió','No asistió','Cancelada','Completada'].includes(b.estado_cita))throw new Error('Estado inválido.');
+      return rest<DataRecord>('rpc/atender_cita_admin_stack',{p_datos:{id:id(b.id),...pick(b,['estado_cita','cerrar_operacion','motivo_cierre','decision_apartado'])}},'POST');
+    }
     else{
       const [q]=await rest(`cotizaciones_leads?id=eq.${id(b.id)}&select=*`);if(!q)throw new Error('Cotización no encontrada.');clean=pick(b,['clasificacion_validada','resultado_operacion','contrato_url','notas_revision']);if(clean.resultado_operacion!==undefined)clean.resultado_operacion=normalizeQuoteResult(clean.resultado_operacion);
+      if(clean.resultado_operacion==='Compra no concretada'){
+        if(typeof b.motivo_cierre!=='string'||!b.motivo_cierre.trim()||b.motivo_cierre.trim().length>500)throw new Error('Escribe un motivo de cierre de hasta 500 caracteres.');
+        return rest<DataRecord>('rpc/cerrar_cotizacion_admin_stack',{p_id:b.id,p_datos:pick(b,['motivo_cierre','decision_apartado'])},'POST');
+      }
       if(clean.clasificacion_validada&&!['A','B','C'].includes(clean.clasificacion_validada))throw new Error('Condición validada inválida.');
-      if(clean.clasificacion_validada&&clean.resultado_operacion!=='Compra no concretada'){const result=C.oferta({...q.especificaciones_declaradas,familia:q.equipo_familia,marca:q.equipo_marca,modelo:q.equipo_modelo,clasificacion:clean.clasificacion_validada},await rest('precios_referencia?select=*'),await config());if(result.error)throw new Error(result.error);clean.monto_oferta_final=result.monto;}
+      if(!['Aceptado','Compra no concretada'].includes(clean.resultado_operacion))clean.monto_oferta_final=reviewQuoteAmount(q,clean,await rest('precios_referencia?select=*'),await config());
       if(clean.resultado_operacion && !['Pendiente','Aceptado','Compra concretada','Compra no concretada'].includes(clean.resultado_operacion))throw new Error('Resultado inválido.');
       if(clean.resultado_operacion==='Compra concretada'&&!clean.monto_oferta_final)throw new Error('Valida condición y oferta final.');
       return rest<DataRecord>('rpc/guardar_revision_cotizacion_stack',{p_id:b.id,p_revision:clean},'POST');

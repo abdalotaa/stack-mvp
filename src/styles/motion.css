@@ -52,7 +52,7 @@
 .product-image img { transition: transform 280ms var(--ease-out); }
 .product-image:hover img { transform: none; }
 .image-arrow { transition: transform 220ms var(--ease-out); }
-.faq summary > svg { transition: transform 200ms var(--ease-out); }
+.faq summary > svg { transition: transform 450ms var(--ease-out); }
 
 @media (hover: hover) and (pointer: fine) {
   .primary:hover > svg, .secondary:hover > svg,
@@ -152,13 +152,16 @@ body[data-input=keyboard] .site-header nav { transition: none; }
 
 /* One finite Trade-In sequence. Its static composition explains the same exchange. */
 .trade-in-media.trade-motion{display:grid;grid-template-columns:minmax(0,1fr) 88px minmax(0,1fr);gap:14px;align-items:center;overflow:hidden;padding:22px 0 12px}
-.trade-motion figure{margin:0;min-width:0;text-align:center}
-.trade-in-media.trade-motion img{width:100%;height:250px;object-fit:contain;display:block}
+.trade-motion figure{margin:0;min-width:0;text-align:center;position:relative;isolation:isolate}
+.trade-device-stage{display:block;position:relative;height:250px;background:var(--product-photo-surface,#f5f6f8);border-radius:10px;isolation:isolate;overflow:hidden}
+.trade-device-stage::before{content:'';position:absolute;z-index:0;left:12%;right:12%;bottom:26px;height:14px;border-radius:50%;background:#e9edf2}
+.trade-in-media.trade-motion img{width:100%;height:100%;padding:14px;object-fit:contain;object-position:center;display:block;position:relative;z-index:1;mix-blend-mode:multiply}
+.trade-motion-source .trade-device-stage img{transform:scale(1.1)}
 .trade-motion figcaption{font-size:13px;font-weight:600;line-height:1.5;margin-top:16px;color:var(--ink,#15171b)}
-.trade-motion-transfer{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;color:var(--accent);min-height:82px}
-.trade-motion-line{position:absolute;top:50%;left:-20px;right:-20px;height:1px;background:var(--accent);transform-origin:left center}
-.trade-motion-value{position:relative;background:var(--diagram-surface);font-size:11px;font-weight:600;padding:5px 8px;white-space:nowrap}
-.trade-motion-transfer svg{width:25px;height:25px;background:var(--diagram-surface);position:relative}
+.trade-motion-transfer{position:relative;display:flex;align-items:center;justify-content:center;color:var(--accent);min-height:82px;margin-top:-36px}
+.trade-motion-line{position:absolute;top:50%;left:-14px;right:-14px;height:1px;background:var(--diagram-border);transform-origin:left center}
+.trade-motion-value{position:relative;display:grid;place-items:center;background:var(--diagram-surface);padding:8px}
+.trade-motion-transfer svg{width:44px;height:44px;position:relative}
 .trade-motion-caption{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:16px;border-top:1px solid var(--line);padding-top:18px;margin-top:16px;color:var(--diagram-muted);font-size:11px;line-height:1.6}
 .trade-motion-caption button{display:inline-flex;align-items:center;gap:6px;white-space:nowrap;color:var(--accent);font-size:11px;padding:8px 0;min-height:36px;transition:color 150ms ease}
 .trade-motion-caption button svg{width:13px;height:13px}
@@ -167,10 +170,11 @@ body[data-input=keyboard] .site-header nav { transition: none; }
 @media(prefers-reduced-motion:reduce){.trade-motion-caption button{display:none}.trade-motion-line{transform:none}.trade-motion-source,.trade-motion-next{transform:none}}
 
 /* Three finite diagrams: sequence, inspection and agreement. Text stays readable throughout. */
-.process-motion-track{position:relative;min-height:52px;margin-bottom:24px}
-.process-motion-node{display:inline-flex;align-items:center;justify-content:center;width:50px;height:50px;border:1px solid var(--diagram-border);border-radius:50%;background:var(--diagram-surface);color:var(--accent);position:relative;z-index:1}
-.process-motion-node svg{width:22px;height:22px}
-.process-motion-line{position:absolute;top:25px;left:50px;width:calc(100% - 20px);height:1px;background:var(--diagram-line);transform-origin:left center}
+.process-motion-track{position:relative;min-height:72px;margin-bottom:24px}
+.process-motion-node{display:inline-flex;align-items:center;justify-content:center;width:72px;height:72px;color:var(--ink);position:relative;z-index:1}
+.process-motion-node svg{width:64px;height:64px;margin:0;stroke-width:1.6;color:inherit}
+.process-motion-line{position:absolute;top:36px;left:84px;width:calc(100% - 64px);height:1px;background:var(--diagram-border);transform-origin:left center}
+.process-motion-flow{position:absolute;inset:0;background:linear-gradient(90deg,var(--accent),var(--diagram-line));transform-origin:left center;border-radius:2px}
 .process-motion .process-grid{gap:0}
 .process-motion .process-grid article{padding-right:36px;min-width:0}
 .process-motion .process-grid article:last-child{padding-right:0}
@@ -192,3 +196,16 @@ body[data-input=keyboard] .site-header nav { transition: none; }
 .sell-copy .scene-replay{justify-content:flex-start;margin-top:10px}
 @media(max-width:760px){.process-motion .process-grid{gap:26px}.process-motion .process-grid article{padding-right:0;display:grid;grid-template-columns:48px minmax(0,1fr);column-gap:16px;position:relative}.process-motion-track{grid-column:1;grid-row:1/4;margin-bottom:0;min-height:100%}.process-motion-node{width:42px;height:42px}.process-motion-line{left:21px;top:42px;width:1px;height:calc(100% + 26px - 42px);transform-origin:center top}.process-motion .step-number,.process-motion h3,.process-motion article p{grid-column:2}.process-motion .step-number{margin-bottom:6px}.process-motion h3{margin-top:0}.process-motion article p{margin-top:10px}.inspection-motion-photo{padding:20px}.inspection-motion-photo img{height:240px}.inspection-motion-tag{padding:8px 10px;font-size:10px}.tag-screen{left:0;top:20%}.tag-camera{left:3%;bottom:12%}.tag-battery{right:0;top:48%}.sale-motion{grid-template-columns:1fr 24px 1fr 24px 1fr;gap:6px;max-width:360px}.sale-motion-step{font-size:10px}}
 @media(prefers-reduced-motion:reduce){.scene-replay{display:none}}
+
+@media(max-width:760px){
+  .process-motion .process-grid article{grid-template-columns:64px minmax(0,1fr);column-gap:20px}
+  .process-motion-node{width:64px;height:64px}
+  .process-motion-node svg{width:56px;height:56px}
+  .process-motion-line{left:32px;top:76px;width:1px;height:calc(100% + 26px - 88px)}
+  .process-motion-flow{background:linear-gradient(180deg,var(--accent),var(--diagram-line));transform-origin:center top}
+  .trade-motion-value{padding:4px}
+  .trade-motion-transfer svg{width:36px;height:36px}
+  .trade-device-stage{height:170px}
+  .trade-in-media.trade-motion img{height:100%;padding:10px}
+  .trade-device-stage::before{bottom:20px;height:10px}
+}

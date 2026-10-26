@@ -39,6 +39,8 @@ test('Next de producción entrega catálogo/assets y conserva privacidad de arch
     assert.equal((await fetch(base + '/assets/favicon.svg')).status, 200);
     for (const path of ['/.env', '/server.js', '/docs/ARRANQUE_MVP.md', '/src/lib/core.ts'])
       assert.equal((await fetch(base + path)).status, 404);
+    const missing=await fetch(base+'/pagina-inexistente');assert.equal(missing.status,404);
+    const missingHtml=await missing.text();assert.match(missingHtml,/No encontramos esta página/);assert.match(missingHtml,/href="\/#equipos"/);
     assert.equal((await (await fetch(base + '/api/config')).json()).mode, 'local');
     assert.equal((await fetch(base + '/api/citas', { method: 'POST', body: '{}' })).status, 503);
     assert.equal((await fetch(base + '/equipos/iphone-15-stk000006')).status, 200);

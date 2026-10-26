@@ -22,6 +22,7 @@ export default function StorefrontShell({ children }: { children?: ReactNode }) 
   </header>
   <main id="page">{children}</main>
   <main id="quote-page" hidden={true}></main>
+  <main id="request-page" hidden={true}></main>
   <main id="product-page" hidden={true}></main>
   <main id="admin-page" hidden={true}></main>
   <main id="legal-page" hidden={true}></main>

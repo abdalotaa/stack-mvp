@@ -1,4 +1,14 @@
 const bookingMessages: Record<string, string> = {
+  'La oferta se actualizó. Revisa el estimado antes de enviar.': 'La oferta se actualizó. Revisa el estimado antes de enviar.',
+  'La solicitud ya fue enviada. Consulta su enlace privado.': 'La solicitud ya fue enviada. Consulta su enlace privado.',
+  'Solicitud incompleta': 'Completa los datos y el horario antes de enviar la solicitud.',
+  'Elige si quieres conservar o liberar el apartado.': 'Elige si quieres conservar o liberar el apartado.',
+  'El equipo tiene otro compromiso. Conserva el apartado y revisa las otras operaciones.': 'El equipo tiene otro compromiso. Conserva el apartado y revisa las otras operaciones.',
+  'Escribe un motivo de cierre de hasta 500 caracteres.': 'Escribe un motivo de cierre de hasta 500 caracteres.',
+  'Esta compra ya está concretada. Revisa su resultado antes de cerrarla.': 'Esta compra ya está concretada. Revisa su resultado antes de cerrarla.',
+  'Esta operación ya está cerrada. Crea una nueva solicitud para continuar.': 'Esta operación ya está cerrada. Crea una nueva solicitud para continuar.',
+  'Selecciona una cita de cliente para cerrar.': 'Selecciona una cita de cliente para cerrar.',
+  'El equipo no cumple las condiciones para solicitar una revisión': 'Revisa las condiciones declaradas de tu equipo; alguna no cumple los requisitos de recepción.',
   'Trade-In pendiente no encontrado': 'No encontramos un Trade-In con equipo seleccionado para aprobar.',
   'Cita de Trade-In no disponible': 'No puedes aceptar una cotización con cita cancelada o marcada como No asistió.',
   'Cotización ya aceptada para revisión': 'Esta cotización ya fue aceptada o agendada y no se puede cambiar el equipo solicitado.',
@@ -24,7 +34,8 @@ export function describeSupabaseError(value: unknown, development = process.env.
   const raw = typeof data.message === 'string' ? data.message : '';
   const code = typeof data.code === 'string' && /^[A-Z0-9]{5,12}$/.test(data.code) ? data.code : undefined;
   const constraint = raw.match(/constraint "((?:citas|inventario|cotizaciones_leads|precios_referencia)_[A-Za-z0-9_]{1,120})"/)?.[1];
-  const message = bookingMessages[raw] || (code === '23514'
+  const followUpMigrationMissing = code === 'PGRST202' && /(?:atender_cita_admin_stack|cerrar_cotizacion_admin_stack|enviar_solicitud_cliente_stack)/.test(raw);
+  const message = bookingMessages[raw] || (followUpMigrationMissing ? 'Falta aplicar la actualización de seguimiento administrativo en la base de datos.' : code === '23514'
     ? 'La base de datos rechazó uno de los valores enviados.'
     : 'No pudimos guardar o consultar la información.');
   const diagnostic = development && code ? ` Diagnóstico: ${code}${constraint ? ' / ' + constraint : ''}.` : '';
