@@ -8,7 +8,7 @@ body[data-theme] .hero-image { width: 57%; object-fit: contain; object-position:
 body[data-theme] .hero-overlay { background: none; }
 body[data-theme] .hero-copy h1 { max-width: calc(50% - 40px); }
 body[data-theme] .hero-description { color: #464b51; }
-body[data-theme] .hero-note { color: #565c62; font-size: 11px; }
+body[data-theme] .hero-note { color: #565c62; font-size:12px; }
 body[data-theme=transparencia] .hero .eyebrow { color: #008aad; }
 body[data-theme=transparencia] .hero .secondary { color: #161a20; border-color: #7c949d; }
 body[data-theme=transparencia] .hero-image { width: 40%; right: 20%; }
@@ -18,7 +18,7 @@ body[data-theme] .sell-band:after { background: none; }
 .trade-in-band { display: grid; grid-template-columns: 1fr 1fr; align-items: center; gap: 36px; background: #fff; border-top: 1px solid var(--line); }
 .trade-in-copy h2 { font-size: 43px; }
 .trade-in-copy > p:not(.eyebrow) { max-width: 440px; font-size: 15px; color: var(--muted); margin: 24px 0; }
-.trade-in-copy small { display: block; font-size: 10px; color: var(--muted); margin-top: 16px; }
+.trade-in-copy small { display: block; font-size:12px; color: var(--muted); margin-top: 16px; }
 .trade-in-media { display: flex; align-items: center; gap: 16px; min-width: 0; }
 .trade-in-media img { width: 43%; height: 310px; object-fit: contain; }
 .trade-in-media > span { color: var(--accent); }

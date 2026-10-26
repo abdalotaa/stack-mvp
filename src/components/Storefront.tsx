@@ -54,6 +54,7 @@ export default function Storefront({ product, canonical, demo = false }: Storefr
     <div className={`storefront-loading${loading ? '' : ' is-ready'}`} role={loading ? 'status' : undefined} aria-hidden={!loading}>
       <span className="storefront-loading-brand">STACK</span>
       <span className="storefront-loading-label">Cargando tu próxima historia…</span>
+      <span className="storefront-skeleton" aria-hidden="true"><i className="sk-hero" /><i className="sk-row"><i /><i /><i /></i></span>
     </div>
     {failed && <div role="alert" className="fixed inset-x-4 bottom-4 z-50 rounded-xl bg-white p-6 shadow-lg"><p>No pudimos cargar STACK.</p><button className="mt-3 rounded-lg bg-stack-blue px-4 py-2 text-white" onClick={() => window.location.reload()}>Reintentar</button></div>}
   </>;

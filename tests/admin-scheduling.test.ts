@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import C from '../src/lib/core.ts';
-import { saveLocalAdminAppointment, deleteLocalAppointment, availableAppointmentSlots, groupQuotes, quoteDisplayStatus, normalizeQuoteResult } from '../src/lib/admin-scheduling.ts';
+import { saveLocalAdminAppointment, deleteLocalAppointment, availableAppointmentSlots, availableSlotsByDay, groupQuotes, quoteDisplayStatus, normalizeQuoteResult } from '../src/lib/admin-scheduling.ts';
 import type { LocalDatabase } from '../src/types/runtime.ts';
 const day='2030-10-15', now=Date.parse('2030-10-14T00:00:00Z');
 function fixture(): LocalDatabase {return {config:structuredClone(C.defaults),inventario:[],precios_referencia:[],eventos_analitica:[],citas:[],cotizaciones_leads:[{id:'q',cliente_nombre:'Cliente',cliente_whatsapp:'5500000000',tipo_operacion:'Trade-In',inventario_id:'i',resultado_operacion:'Aceptado',vigencia_hasta:'2020-01-01'}]};}
@@ -62,4 +62,14 @@ test('Eliminar bloqueo libera todo su intervalo y un id inexistente no altera la
  assert.throws(()=>deleteLocalAppointment(db,'missing'),/No encontramos/);assert.equal(db.citas.length,1);
  assert.equal(deleteLocalAppointment(db,row.id).es_bloqueo,true);
  for(const time of ['12:00','12:30','13:00','13:30'])assert.equal(availableAppointmentSlots(db.config,db.citas,day,undefined,30,now).includes(time),true);
+});
+test('El calendario de visitas marca días libres, completos y sin atención en un solo rango',()=>{
+ const config=structuredClone(C.defaults);
+ const rows=config.horarios.map((time:string)=>({id:'r'+time,fecha_hora:`2030-10-16T${time}:00-06:00`,estado_cita:'Agendada',duracion_minutos:30}));
+ const map=availableSlotsByDay(config,rows,'2030-10-13','2030-10-17',now);
+ assert.deepEqual(Object.keys(map),['2030-10-13','2030-10-14','2030-10-15','2030-10-16','2030-10-17']);
+ assert.deepEqual(map['2030-10-13'],[]); // domingo, sin atención
+ assert.equal(map['2030-10-15'].length,config.horarios.length);
+ assert.deepEqual(map['2030-10-16'],[]); // completo
+ assert.equal(map['2030-10-17'].length,config.horarios.length);
 });

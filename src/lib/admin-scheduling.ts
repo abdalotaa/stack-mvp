@@ -34,6 +34,15 @@ export function availableAppointmentSlots(config: Config, rows: DataRecord[], da
     return start > now && !overlapsAppointment(rows, start, duration, excludeId);
   });
 }
+/** Free slots for every day in [from, to] (YYYY-MM-DD, Mexico City). Closed days map to []. */
+export function availableSlotsByDay(config: Config, rows: DataRecord[], from: string, to: string, now = Date.now()) {
+  const result: Record<string, string[]> = {};
+  for (let t = Date.parse(`${from}T12:00:00-06:00`); t <= Date.parse(`${to}T12:00:00-06:00`); t += 86400000) {
+    const day = new Date(t - 6 * 3600000).toISOString().slice(0, 10);
+    result[day] = availableAppointmentSlots(config, rows, day, undefined, Number(config.duracion_cita), now);
+  }
+  return result;
+}
 const localParts = (value: number) => Object.fromEntries(new Intl.DateTimeFormat('en-CA', {
   timeZone: 'America/Mexico_City', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
 }).formatToParts(new Date(value)).map(p => [p.type, p.value]));

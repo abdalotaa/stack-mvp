@@ -7,22 +7,22 @@ import { errorMessage } from '../types/runtime.ts';
 interface Service {
   config():Config; mode():string; inventory():Promise<DataRecord[]>;
   estimate(equipment:DataRecord):Promise<DataRecord>; submitRequest(input:DataRecord):Promise<DataRecord>;
-  availability(day:string,place:string):Promise<string[]>; requestStatus(id:string,access:string):Promise<DataRecord>;
+  availability(day:string,place:string):Promise<string[]>; availabilityRange(from:string,to:string,place:string):Promise<Record<string,string[]>>; requestStatus(id:string,access:string):Promise<DataRecord>;
 }
 export function initializeCustomerFlow(service:Service, ready:()=>Promise<void>, refresh:()=>Promise<unknown>, track:(name:keyof typeof C.eventos,data?:DataRecord)=>void, signal:AbortSignal,
   motion:{quoteStep:(element:Element|null,direction:number)=>void;formEntrance:(root:HTMLElement)=>void}, protectPrivateView:(active:boolean)=>void) {
   const root=document.getElementById('quote-page')!, statusRoot=document.getElementById('request-page')!, e=C.escape;
   let step=1,draft:DataRecord={},tradeIn=false,purchase:DataRecord|null=null,estimate:DataRecord|null=null,inventory:DataRecord[]=[],slots:string[]=[];
   let date='',place='',error='',busy=false,availabilityBusy=false,slotsVersion=0,requestId=crypto.randomUUID(),feedback=false,restored=false,loaded=false,storageAvailable=true,statusVersion=0;
-  let savedAt=Date.now();
+  let savedAt=Date.now(),flow:'sell'|'trade'='sell';
   const storageKey=()=>`stack_customer_flow_v1_${service.mode()}`;
   function clearSaved(){try{sessionStorage.removeItem(storageKey());}catch{storageAvailable=false;}}
-  function save(){try{sessionStorage.setItem(storageKey(),JSON.stringify({savedAt,step,draft,tradeIn,purchaseId:purchase?.id,estimate,date,place,requestId}));}catch{storageAvailable=false;}}
+  function save(){try{sessionStorage.setItem(storageKey(),JSON.stringify({savedAt,step,draft,tradeIn,flow,purchaseId:purchase?.id,estimate,date,place,requestId}));}catch{storageAvailable=false;}}
   async function load(){
     if(loaded)return;loaded=true;inventory=await service.inventory();
     try{const saved=JSON.parse(sessionStorage.getItem(storageKey())||'null');
       if(saved&&Number.isFinite(saved.savedAt)&&Date.now()-saved.savedAt<86400000&&saved.savedAt<=Date.now()&&[1,2,3,4].includes(saved.step)&&typeof saved.draft==='object'&&saved.draft&&typeof saved.requestId==='string'){
-        draft=saved.draft;draft.consentimiento=false;step=saved.step;tradeIn=!!saved.tradeIn;purchase=inventory.find(i=>i.id===saved.purchaseId)||null;
+        draft=saved.draft;draft.consentimiento=false;step=saved.step;tradeIn=!!saved.tradeIn;flow=saved.flow==='trade'||(!saved.flow&&saved.tradeIn)?'trade':'sell';purchase=inventory.find(i=>i.id===saved.purchaseId)||null;
         if(saved.purchaseId&&!purchase){clearSaved();draft={};step=1;return;}
         estimate=saved.estimate;date=saved.date||'';place=saved.place||service.config().lugares[0];requestId=saved.requestId;savedAt=saved.savedAt;restored=true;
         if(step===4)step=3;
@@ -31,11 +31,29 @@ export function initializeCustomerFlow(service:Service, ready:()=>Promise<void>,
   }
   const field=(name:string,label:string,type='text',extra='',hint='')=>`<label class="quote-field">${label}<input name="${name}" type="${type}" value="${e(draft[name])}" ${extra} ${busy?'disabled':''}>${hint?`<small class="quote-help">${hint}</small>`:''}</label>`;
   const select=(name:string,label:string,values:string[],required=true)=>`<label class="quote-field">${label}<select name="${name}" ${busy?'disabled':''} ${required?'required':''}><option value="">Selecciona una opción</option>${values.map(v=>`<option value="${e(v)}" ${draft[name]===v?'selected':''}>${e(v)}</option>`).join('')}</select></label>`;
-  const buttons=(label:string,back=true)=>`<div class="quote-actions">${back?'<button type="button" class="secondary" data-back>Atrás</button>':'<a href="#equipos">Volver al catálogo</a>'}<button class="primary" ${busy?'disabled':''}>${busy?'Un momento…':label}</button></div>`;
-  function picker(){const rows=inventory.filter(i=>i.estado==='Stock');return `<fieldset class="quote-group"><legend>El equipo que te interesa</legend><p class="quote-help">Tu equipo actual se tomará a cuenta después de revisarlo.</p><label class="quote-field">Equipo de STACK<select name="inventario_id" required ${busy?'disabled':''}><option value="">Elige un equipo disponible</option>${rows.map(i=>`<option value="${e(i.id)}" ${draft.inventario_id===i.id?'selected':''}>${e(i.modelo)} · ${C.money(i.precio_publicacion)}</option>`).join('')}</select></label>${rows.length?'':'<p role="status">Por ahora no hay equipos disponibles para Trade-In. Puedes volver al catálogo o cotizar una venta.</p>'}</fieldset>`;}
-  function equipment(){
+  const buttons=(label:string,back=true)=>`<div class="quote-actions">${back?'<button type="button" class="secondary" data-back>Atrás</button>':'<a class="quote-back" href="#equipos">Volver al catálogo</a>'}<button class="primary" ${busy?'disabled':''}>${busy?'Un momento…':label}</button></div>`;
+  function picker(){const rows=inventory.filter(i=>i.estado==='Stock');return `<fieldset class="quote-group"><legend><span>01</span>El equipo que quieres</legend><p class="quote-help">Elige el equipo de STACK al que quieres llevar tu equipo actual a cuenta. Lo revisamos antes de confirmar el valor.</p><label class="quote-field">Equipo de STACK<select name="inventario_id" required ${busy?'disabled':''}><option value="">Elige un equipo disponible</option>${rows.map(i=>`<option value="${e(i.id)}" ${draft.inventario_id===i.id?'selected':''}>${e(i.modelo)} · ${C.money(i.precio_publicacion)}</option>`).join('')}</select></label>${rows.length?'':'<p class="quote-notice" role="status">Por ahora no hay equipos disponibles para Trade-In. Puedes volver al catálogo o cotizar una venta.</p>'}</fieldset>`;}
+  const isTrade=()=>flow==='trade'&&!purchase;
+  const photo=(i:DataRecord)=>{const p=String(i.imagenes?.[0]||'');return !p?'/assets/sin-fotografia.svg':/^(https?:|data:|\/)/.test(p)?p:'/'+p;};
+  const familyIcon: Record<string,string> = { iPhone: 'smartphone', iPad: 'tablet', Android: 'smartphone', MacBook: 'laptop', Tablets: 'tablet', Consolas: 'gamepad-2', Computadoras: 'monitor' };
+  const familyCards = (values: string[]) => `<div class="quote-field family-field" role="radiogroup" aria-label="Tipo de equipo"><span>Tipo de equipo</span><div class="family-cards">${values.map(v => `<label class="family-card"><input type="radio" name="familia" value="${e(v)}" required ${busy ? 'disabled' : ''} ${draft.familia === v ? 'checked' : ''}><span><i data-lucide="${familyIcon[v] || 'package'}" aria-hidden="true"></i>${e(v)}</span></label>`).join('')}</div></div>`;
+  function deviceFields(){
     const c=service.config(),family=c.familias[draft.familia];
-    return `<h1 id="quote-heading" tabindex="-1">Cuéntanos qué equipo tienes.</h1><p class="quote-intro">Primero lo identificamos. Después revisamos su condición.</p><form id="customer-form">${tradeIn?picker():''}<div class="quote-fields">${select('familia','Tipo de equipo',Object.keys(c.familias))}${family?`${select('marca','Marca',family.marcas)}<label class="quote-field">Modelo<input name="modelo" list="customer-models" value="${e(draft.modelo)}" required maxlength="100" placeholder="Escribe o elige tu modelo"><datalist id="customer-models">${family.modelos.map(m=>`<option value="${e(m)}">`).join('')}</datalist><small class="quote-help">Si no aparece, escribe el nombre completo de tu modelo.</small></label>${select('capacidad','Capacidad / almacenamiento',['32 GB','64 GB','128 GB','256 GB','512 GB','1 TB','2 TB'])}${family.ram?select('ram','Memoria RAM',['4 GB','8 GB','16 GB','24 GB','32 GB','64 GB']):''}${family.procesador?field('procesador','Procesador','text','required maxlength="100"','Ejemplo: Intel Core i5 o AMD Ryzen 5.') :''}${field('color','Color (opcional)','text','maxlength="60"')}`:''}</div>${buttons('Continuar con la condición',false)}</form>`;
+    return `<div class="quote-fields">${familyCards(Object.keys(c.familias))}${family?`${select('marca','Marca',family.marcas)}<label class="quote-field">Modelo<input name="modelo" list="customer-models" value="${e(draft.modelo)}" required maxlength="100" placeholder="Escribe o elige tu modelo"><datalist id="customer-models">${family.modelos.map(m=>`<option value="${e(m)}">`).join('')}</datalist><small class="quote-help">Si no aparece, escribe el nombre completo de tu modelo.</small></label>${select('capacidad','Capacidad / almacenamiento',['32 GB','64 GB','128 GB','256 GB','512 GB','1 TB','2 TB'])}${family.ram?select('ram','Memoria RAM',['4 GB','8 GB','16 GB','24 GB','32 GB','64 GB']):''}${family.procesador?field('procesador','Procesador','text','required maxlength="100"','Ejemplo: Intel Core i5 o AMD Ryzen 5.') :''}${field('color','Color (opcional)','text','maxlength="60"')}`:''}</div>`;
+  }
+  function exchangeBanner(){
+    const item=inventory.find(i=>i.id===draft.inventario_id),mine=[draft.marca,draft.modelo,draft.capacidad].filter(Boolean).join(' ');
+    return `<div class="trade-exchange" role="group" aria-label="Resumen de tu intercambio"><div class="tx-side"><small>Entregas</small><strong>${mine?e(mine):'Tu equipo actual'}</strong></div><span class="tx-arrow" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h17m-4-4 4 4-4 4M21 16H4m4-4-4 4 4 4"/></svg></span><div class="tx-side tx-next"><small>Recibes</small><strong>${item?e(item.modelo):'Tu próximo equipo'}</strong>${item?`<span>${C.money(item.precio_publicacion)} MXN</span>`:''}</div></div>`;
+  }
+  function tradeCards(){
+    const rows=inventory.filter(i=>i.estado==='Stock');
+    if(!rows.length)return `<p class="quote-notice" role="status">Por ahora no hay equipos disponibles para Trade-In.</p><div class="trade-empty-actions"><a class="quote-back" href="#equipos">Volver al catálogo</a><button type="button" class="secondary" data-switch-sell>Cotizar una venta</button></div>`;
+    return `<div class="trade-cards" role="radiogroup" aria-label="Equipos disponibles">${rows.map(i=>`<label class="trade-card"><input type="radio" name="inventario_id" value="${e(i.id)}" required ${busy?'disabled':''} ${draft.inventario_id===i.id?'checked':''}><span class="trade-card-body"><span class="trade-card-photo"><img src="${e(photo(i))}" alt="" loading="lazy"></span><strong>${e(i.modelo)}</strong><small>${e(conditionLabel(i.clasificacion))}</small><b>${C.money(i.precio_publicacion)} <i>MXN</i></b></span></label>`).join('')}</div>`;
+  }
+  const conditionLabel=(g:string)=>({A:'A · Excelente',B:'B · Buena',C:'C · Con desgaste'} as Record<string,string>)[g]||g||'';
+  function equipment(){
+    if(isTrade())return `<h1 id="quote-heading" tabindex="-1">Elige tu próximo equipo.</h1><p class="quote-intro">Escoge el equipo de STACK que quieres y dinos cuál entregas a cuenta.</p>${exchangeBanner()}<form id="customer-form"><fieldset class="quote-group"><legend><span>01</span>El que quieres</legend>${tradeCards()}</fieldset><fieldset class="quote-group"><legend><span>02</span>El que entregas</legend>${deviceFields()}</fieldset>${buttons('Continuar con la condición',false)}</form>`;
+    return `<h1 id="quote-heading" tabindex="-1">Cuéntanos qué equipo tienes.</h1><p class="quote-intro">Primero lo identificamos. Después revisamos su condición.</p><form id="customer-form"><fieldset class="quote-group"><legend>Datos de tu equipo</legend>${deviceFields()}</fieldset>${buttons('Continuar con la condición',false)}</form>`;
   }
   function condition(){
     const c=service.config(),family=c.familias[draft.familia],rules=c.reglas[draft.familia];
@@ -54,29 +72,86 @@ export function initializeCustomerFlow(service:Service, ready:()=>Promise<void>,
     return `<dl class="quote-money-breakdown"><div><dt>Oferta preliminar</dt><dd>${C.money(base)}</dd></div><div><dt>Ajuste por lugar de entrega</dt><dd>${adjustment?'- ':''}${C.money(adjustment)}</dd></div><div><dt>Estimado por tu equipo</dt><dd>${C.money(total)} MXN</dd></div>${draft.preferencia==='Trade-In'&&item?`<div><dt>Bonificación Trade-In (${c.bonificacion_trade_in}%)</dt><dd>${C.money(total*Number(c.bonificacion_trade_in)/100)}</dd></div><div><dt>Precio del equipo de STACK</dt><dd>${C.money(item.precio_publicacion)}</dd></div><div><dt>${C.diferencia(total,item.precio_publicacion,c.bonificacion_trade_in)>=0?'Diferencia estimada a pagar':'Saldo estimado a tu favor'}</dt><dd>${C.money(Math.abs(C.diferencia(total,item.precio_publicacion,c.bonificacion_trade_in)))}</dd></div>`:''}</dl><p class="fine-print">Montos estimados sujetos a revisión presencial. No se realiza ningún cobro en este formulario.</p>`;
   }
   function agenda(){
-    const c=service.config();return `<h1 id="quote-heading" tabindex="-1">Elige tu visita y revisa tus datos.</h1><p class="quote-intro">Último paso. Se enviarán juntos tus datos y el horario solicitado.</p><form id="customer-form"><fieldset class="quote-group"><legend>Tu visita · ${c.duracion_cita} minutos aproximadamente</legend><div class="quote-fields"><label class="quote-field">Lugar<select name="lugar" required ${busy&&!availabilityBusy?'disabled':''}>${c.lugares.map(v=>`<option value="${e(v)}" ${place===v?'selected':''}>${e(v)}</option>`).join('')}</select></label><label class="quote-field">Día<input name="fecha" type="date" value="${e(date)}" min="${mexicoDate()}" required ${busy&&!availabilityBusy?'disabled':''}></label><label class="quote-field">Horario solicitado<select name="horario" required ${busy?'disabled':''}><option value="">${busy?'Consultando…':slots.length?'Elige un horario':'Sin horarios en este día'}</option>${slots.map(v=>`<option value="${v}" ${draft.horario===v?'selected':''}>${v}</option>`).join('')}</select></label>${purchase?'':select('preferencia','¿Cómo quieres recibir el valor?',['Efectivo','Transferencia','Trade-In'])}</div>${!slots.length&&!busy?'<p class="quote-help">Este día puede estar completo o fuera de atención.</p><button type="button" class="secondary" data-next-date>Buscar el siguiente día disponible</button>':''}${place==='Tienda STACK'?`<p class="quote-help">${e(c.direccion||'STACK te confirmará la dirección antes de tu visita.')}</p>`:''}</fieldset>${!purchase&&draft.preferencia==='Trade-In'?picker():''}${amounts()}<section class="quote-review-summary" aria-label="Resumen antes de enviar"><h2>Revisa antes de enviar</h2><dl><div><dt>${purchase?'Equipo que te interesa':'Tu equipo'}</dt><dd>${e(purchase?.modelo||`${draft.marca} ${draft.modelo} · ${draft.capacidad}`)}</dd></div><div><dt>Contacto</dt><dd>${e(draft.nombre)} · ${e(draft.whatsapp)}</dd></div>${!purchase?`<div><dt>Condición y accesorios</dt><dd>${e({A:'Excelente',B:'Buena',C:'Con desgaste'}[draft.clasificacion as 'A'|'B'|'C'])} · ${e(draft.accesorios)}</dd></div>`:''}</dl><button type="button" class="quote-edit" data-edit-contact>Corregir contacto</button></section><aside class="quote-request-note"><strong>Solicitar no significa que la visita esté confirmada.</strong><p>STACK te contactará por WhatsApp para confirmar los detalles. Si hace falta cambiar el horario, lo acordaremos contigo.${draft.preferencia==='Trade-In'?' Tu equipo y el intercambio están sujetos a revisión; el equipo elegido seguirá disponible hasta que STACK autorice el apartado.':''}</p></aside>${buttons('Enviar solicitud con horario')}</form>`;
+    const c=service.config();return `<h1 id="quote-heading" tabindex="-1">Elige tu visita y revisa tus datos.</h1><p class="quote-intro">Último paso. Se enviarán juntos tus datos y el horario solicitado.</p><form id="customer-form"><fieldset class="quote-group"><legend>Tu visita · ${c.duracion_cita} minutos aproximadamente</legend><div class="quote-fields"><label class="quote-field">Lugar<select name="lugar" required ${busy&&!availabilityBusy?'disabled':''}>${c.lugares.map(v=>`<option value="${e(v)}" ${place===v?'selected':''}>${e(v)}</option>`).join('')}</select></label>${purchase?'':select('preferencia','¿Cómo quieres recibir el valor?',['Efectivo','Transferencia','Trade-In'])}</div>${calendar()}${place==='Tienda STACK'?`<p class="quote-help">${e(c.direccion||'STACK te confirmará la dirección antes de tu visita.')}</p>`:''}</fieldset>${!purchase&&draft.preferencia==='Trade-In'?picker():''}${amounts()}<section class="quote-review-summary" aria-label="Resumen antes de enviar"><h2>Revisa antes de enviar</h2><dl><div><dt>${purchase?'Equipo que te interesa':'Tu equipo'}</dt><dd>${e(purchase?.modelo||`${draft.marca} ${draft.modelo} · ${draft.capacidad}`)}</dd></div><div><dt>Contacto</dt><dd>${e(draft.nombre)} · ${e(draft.whatsapp)}</dd></div>${!purchase?`<div><dt>Condición y accesorios</dt><dd>${e({A:'Excelente',B:'Buena',C:'Con desgaste'}[draft.clasificacion as 'A'|'B'|'C'])} · ${e(draft.accesorios)}</dd></div>`:''}</dl><button type="button" class="quote-edit" data-edit-contact>Corregir contacto</button></section><aside class="quote-request-note"><strong>Solicitar no significa que la visita esté confirmada.</strong><p>STACK te contactará por WhatsApp para confirmar los detalles. Si hace falta cambiar el horario, lo acordaremos contigo.${draft.preferencia==='Trade-In'?' Tu equipo y el intercambio están sujetos a revisión; el equipo elegido seguirá disponible hasta que STACK autorice el apartado.':''}</p></aside>${buttons('Enviar solicitud con horario')}</form>`;
   }
   function render(previous=step){
-    if(signal.aborted)return;const phases=purchase?[['3','Contacto'],['4','Visita y envío']]:[['1','Tu equipo'],['2','Condición'],['3','Contacto'],['4','Visita y envío']];
-    root.innerHTML=`<div class="quote-wrap customer-guided ${purchase?'is-purchase':''}"><a class="quote-exit" href="#equipos">← Volver al catálogo</a><div class="quote-topline"><p class="eyebrow">${purchase?'COMPRAR UN EQUIPO':tradeIn?'DAR MI EQUIPO A CUENTA':'VENDER MI EQUIPO'}</p><span>Paso ${purchase?step-2:step} de ${phases.length}</span></div><ol class="quote-progress">${phases.map(([value,label])=>`<li class="${Number(value)<=step?'reached':''}" ${Number(value)===step?'aria-current="step"':''}><span>${label}</span></li>`).join('')}</ol>${restored?'<p class="quote-resume" role="status">Recuperamos tu avance en esta pestaña. Revisa tus datos y vuelve a aceptar el aviso antes de enviar. <button type="button" data-restart>Empezar de nuevo</button></p>':''}<div class="quote-content">${step===1?equipment():step===2?condition():step===3?contact():agenda()}<p class="form-error" role="alert">${e(error)}</p></div><p class="quote-session-note">${storageAvailable?'Tu avance se conserva en esta pestaña durante 24 horas.':'Tu avance se conserva mientras mantengas esta página abierta.'} La solicitud se envía al completar el último paso.${service.mode()==='local'?' Vista de prueba: no se envía a STACK.':service.config().version_privacidad.startsWith('mock-')?' (ESTO ES UN MOCK) · Entorno de prueba sin validez comercial.':''}</p></div>`;
+    if(signal.aborted)return;const phases=purchase?[['3','Contacto'],['4','Visita y envío']]:[['1',isTrade()?'Tu intercambio':'Tu equipo'],['2','Condición'],['3','Contacto'],['4','Visita y envío']];
+    root.innerHTML=`<div class="quote-wrap customer-guided ${purchase?'is-purchase':isTrade()?'is-trade':''}"><a class="quote-exit" href="#equipos">← Volver al catálogo</a><div class="quote-topline"><p class="eyebrow">${purchase?'COMPRAR UN EQUIPO':isTrade()?'TRADE IN · INTERCAMBIO':'VENDER MI EQUIPO'}</p><span>Paso ${purchase?step-2:step} de ${phases.length}</span></div><ol class="quote-progress">${phases.map(([value,label])=>`<li class="${Number(value)<=step?'reached':''}" ${Number(value)===step?'aria-current="step"':''}><span>${label}</span></li>`).join('')}</ol>${isTrade()&&step>1?exchangeBanner():''}${restored?'<p class="quote-resume" role="status">Recuperamos tu avance en esta pestaña. Revisa tus datos y vuelve a aceptar el aviso antes de enviar. <button type="button" data-restart>Empezar de nuevo</button></p>':''}<div class="quote-content">${step===1?equipment():step===2?condition():step===3?contact():agenda()}<p class="form-error" role="alert">${e(error)}</p></div><p class="quote-session-note">${storageAvailable?'Tu avance se conserva en esta pestaña durante 24 horas.':'Tu avance se conserva mientras mantengas esta página abierta.'} La solicitud se envía al completar el último paso.${service.mode()==='local'?' Vista de prueba: no se envía a STACK.':service.config().version_privacidad.startsWith('mock-')?' (ESTO ES UN MOCK) · Entorno de prueba sin validez comercial.':''}</p></div>`;
+    (window as unknown as { lucide?: { createIcons: () => void } }).lucide?.createIcons();
     if(previous!==step)motion.quoteStep(root.querySelector('.quote-content'),step>previous?1:-1);
   }
   function showQuote(){document.body.classList.remove('dashboard-mode');for(const id of ['page','product-page','admin-page','legal-page','request-page'])document.getElementById(id)!.hidden=true;root.hidden=false;}
-  function go(next:number){const previous=step;step=next;error='';save();showQuote();render(previous);if(location.hash!==`#cotizar/${step}`)history.pushState(null,'',`#cotizar/${step}`);protectPrivateView(false);root.querySelector<HTMLElement>('#quote-heading')?.focus({preventScroll:true});window.scrollTo({top:0,behavior:'instant'});}
+  function go(next:number){const entering=root.hidden;const previous=step;step=next;error='';save();showQuote();render(previous);if(location.hash!==`#cotizar/${step}`)history.pushState(null,'',`#cotizar/${step}`);protectPrivateView(false);root.querySelector<HTMLElement>('#quote-heading')?.focus({preventScroll:true});window.scrollTo({top:0,behavior:'instant'});if(entering)motion.formEntrance(root);}
   function capture(form:HTMLFormElement){new FormData(form).forEach((value,key)=>{if(typeof value==='string')draft[key]=value;});if(form.elements.namedItem('consentimiento'))draft.consentimiento=(form.elements.namedItem('consentimiento') as HTMLInputElement).checked;}
+  const monthKey=(m:string)=>`${place}|${m}`;
+  const monthCache=new Map<string,Record<string,string[]>>();
+  let month='',picked=false;
+  const shiftMonth=(m:string,delta:number)=>{const [y,mo]=m.split('-').map(Number),d=new Date(Date.UTC(y,mo-1+delta,1));return `${d.getUTCFullYear()}-${String(d.getUTCMonth()+1).padStart(2,'0')}`;};
+  const monthDays=(m:string)=>{const [y,mo]=m.split('-').map(Number);return new Date(Date.UTC(y,mo,0)).getUTCDate();};
+  const MAX_MONTHS_AHEAD=3;
+  async function fetchMonth(m:string){
+    const cached=monthCache.get(monthKey(m));if(cached)return cached;
+    const first=`${m}-01`,last=`${m}-${String(monthDays(m)).padStart(2,'0')}`,today=mexicoDate(),from=first>today?first:today;
+    const map=from>last?{}:await service.availabilityRange(from,last,place);
+    monthCache.set(monthKey(m),map);return map;
+  }
+  function calendar(){
+    const c=service.config(),today=mexicoDate(),current=today.slice(0,7),m=month||(date||today).slice(0,7),map=monthCache.get(monthKey(m))||{};
+    const [y,mo]=m.split('-').map(Number),offset=(new Date(Date.UTC(y,mo-1,1)).getUTCDay()+6)%7,total=monthDays(m);
+    const label=new Intl.DateTimeFormat('es-MX',{month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(Date.UTC(y,mo-1,1)));
+    const canPrev=m>current,canNext=m<shiftMonth(current,MAX_MONTHS_AHEAD);
+    const cells=[...Array(offset).fill('<span class="cal-day is-empty" aria-hidden="true"></span>'),...Array.from({length:total},(_,i)=>{
+      const day=`${m}-${String(i+1).padStart(2,'0')}`,dow=new Date(`${day}T12:00:00-06:00`).getUTCDay(),open=c.dias_abiertos.includes(dow),free=map[day]||[];
+      const state=day<today?'past':!open?'closed':free.length?'free':'full',selected=day===date;
+      const text=state==='free'?`${free.length} horario${free.length===1?'':'s'} libre${free.length===1?'':'s'}`:state==='full'?'sin horarios libres':state==='closed'?'sin atención':'fecha pasada';
+      return `<button type="button" class="cal-day is-${state}${selected?' is-selected':''}" data-cal-day="${day}" ${state==='free'?'':'disabled'} aria-pressed="${selected}" aria-label="${i+1} de ${label}, ${text}"><span>${i+1}</span>${state==='free'?`<i aria-hidden="true">${free.length}</i>`:''}</button>`;
+    })].join('');
+    const slotsFor=date&&date.startsWith(m)?(map[date]||[]):null;
+    const heading=date?new Intl.DateTimeFormat('es-MX',{weekday:'long',day:'numeric',month:'long',timeZone:'UTC'}).format(new Date(`${date}T12:00:00Z`)):'';
+    const times=slotsFor===null?(date&&!busy?'':''):c.horarios.map((t:string)=>slotsFor.includes(t)
+      ?`<button type="button" class="cal-slot${draft.horario===t?' is-selected':''}" data-cal-slot="${t}" aria-pressed="${draft.horario===t}">${t}</button>`
+      :`<button type="button" class="cal-slot is-blocked" disabled title="No disponible"><span>${t}</span></button>`).join('');
+    const slotsPanel=date&&slotsFor!==null?`<div class="cal-slots" aria-live="polite"><h3>Horarios · <span>${e(heading)}</span></h3><div class="cal-slot-grid">${times}</div>${draft.horario&&slotsFor.includes(draft.horario)?`<p class="cal-picked" role="status">Tu visita: <strong>${e(heading)} · ${e(draft.horario)}</strong></p>`:''}${slotsFor.length?'':'<p class="quote-help">Este día ya no tiene horarios libres.</p><button type="button" class="secondary" data-next-date>Buscar el siguiente día disponible</button>'}</div>`:`<div class="cal-slots is-idle"><p class="quote-help">${busy?'Consultando disponibilidad…':'Elige un día con horarios libres para ver las horas.'}</p>${!busy&&!Object.values(map).some(v=>v.length)?'<button type="button" class="secondary" data-next-date>Buscar el siguiente día disponible</button>':''}</div>`;
+    return `<button type="button" class="secondary cal-first" data-first-slot ${busy?'disabled':''}>Elegir el primer horario libre</button><div class="visit-calendar${busy?' is-busy':''}"><div class="cal-head"><button type="button" class="cal-nav" data-cal-month="-1" aria-label="Mes anterior" ${canPrev&&!busy?'':'disabled'}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg></button><strong class="cal-title">${e(label)}</strong><button type="button" class="cal-nav" data-cal-month="1" aria-label="Mes siguiente" ${canNext&&!busy?'':'disabled'}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button></div><div class="cal-grid" role="group" aria-label="Días del mes">${['L','M','M','J','V','S','D'].map(d=>`<span class="cal-dow" aria-hidden="true">${d}</span>`).join('')}${cells}</div><ul class="cal-legend" aria-label="Leyenda"><li><i class="lg-free"></i>Con horarios libres</li><li><i class="lg-full"></i>Completo</li><li><i class="lg-closed"></i>Sin atención</li></ul></div>${slotsPanel}<input type="hidden" name="fecha" value="${e(date)}"><input type="hidden" name="horario" value="${e(draft.horario||'')}">`;
+  }
+  async function pickFirst(){
+    const version=++slotsVersion;busy=true;availabilityBusy=true;render();
+    try{
+      const today=mexicoDate();let m=today.slice(0,7),found='';
+      for(let i=0;i<=MAX_MONTHS_AHEAD&&!found;i++){const map=await fetchMonth(m);if(version!==slotsVersion||signal.aborted)return;found=Object.keys(map).sort().find(d=>d>=today&&map[d].length)||'';if(!found)m=shiftMonth(m,1);}
+      if(found){picked=true;month=found.slice(0,7);date=found;slots=(monthCache.get(monthKey(month))||{})[found]||[];draft.horario=slots[0]||'';save();}
+      else error='No encontramos horarios en los próximos meses. Contáctanos por WhatsApp para ayudarte.';
+    }catch(err){error=errorMessage(err);}
+    finally{if(version===slotsVersion&&!signal.aborted){busy=false;availabilityBusy=false;render();}}
+  }
+  function pickDay(day:string){picked=true;date=day;draft.horario='';slots=(monthCache.get(monthKey(day.slice(0,7)))||{})[day]||[];save();render();root.querySelector<HTMLElement>('.cal-slots')?.scrollIntoView({block:'nearest',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});}
+  async function showMonth(delta:number){
+    const next=shiftMonth(month||(date||mexicoDate()).slice(0,7),delta),version=++slotsVersion;month=next;busy=true;availabilityBusy=true;render();
+    try{await fetchMonth(next);}catch(err){error=errorMessage(err);}
+    finally{if(version===slotsVersion&&!signal.aborted){busy=false;availabilityBusy=false;render();}}
+  }
   async function refreshSlots(nextAvailable=false){
     const version=++slotsVersion;busy=true;availabilityBusy=true;render();
-    try{let selectedDate=date||mexicoDate(),found:string[]=[];
-      for(let offset=nextAvailable?1:0;offset<=(nextAvailable?14:0);offset++){
-        selectedDate=shiftDay(date||mexicoDate(),offset);found=await service.availability(selectedDate,place);
-        if(version!==slotsVersion||signal.aborted)return;if(found.length||!nextAvailable)break;
+    try{
+      let selected=date||mexicoDate();month=month||selected.slice(0,7);
+      monthCache.delete(monthKey(month));let map=await fetchMonth(month);if(version!==slotsVersion||signal.aborted)return;
+      const search=nextAvailable||(!picked&&!(map[selected]||[]).length);
+      if(search){
+        let found='',m=month;
+        for(let i=0;i<=MAX_MONTHS_AHEAD&&!found;i++){
+          found=Object.keys(map).sort().find(d=>(nextAvailable?d>selected:d>=selected)&&map[d].length)||'';
+          if(!found){m=shiftMonth(m,1);map=await fetchMonth(m);if(version!==slotsVersion||signal.aborted)return;}
+        }
+        if(found){selected=found;month=found.slice(0,7);}else if(nextAvailable)error='No encontramos horarios en los próximos meses. Contáctanos por WhatsApp para ayudarte.';
       }
-      if(nextAvailable&&!found.length)error='No encontramos horarios en las próximas dos semanas. Contáctanos por WhatsApp para ayudarte.';
-      if(found.length||!nextAvailable){date=selectedDate;slots=found;if(!found.includes(draft.horario))draft.horario='';}save();
+      date=selected;slots=(monthCache.get(monthKey(month))||{})[date]||[];if(!slots.includes(draft.horario))draft.horario='';save();
     }catch(err){if(version===slotsVersion){slots=[];error=errorMessage(err);}}
     finally{if(version===slotsVersion&&!signal.aborted){busy=false;availabilityBusy=false;render();}}
   }
-  root.addEventListener('input',event=>{const target=event.target as HTMLInputElement;if(target.name){draft[target.name]=target.type==='checkbox'?target.checked:target.value;save();}},{signal});
+  const formatPhone=(v:string)=>{const d=v.replace(/\D/g,'');if(d.length>10)return v;return d.length<=2?d:d.length<=6?`${d.slice(0,2)} ${d.slice(2)}`:`${d.slice(0,2)} ${d.slice(2,6)} ${d.slice(6)}`;};
+  function showFieldError(el:HTMLInputElement){const host=el.closest('label,.quote-field')||el.parentElement;if(!host)return;host.querySelector('.field-error')?.remove();if(el.checkValidity()){el.removeAttribute('aria-invalid');return;}el.setAttribute('aria-invalid','true');const message=document.createElement('small');message.className='field-error';message.setAttribute('role','alert');message.textContent=el.validationMessage;host.append(message);}
+  root.addEventListener('focusout',event=>{const el=event.target as HTMLInputElement;if(!el.form||el.form.id!=='customer-form'||!el.name||el.type==='hidden'||el.type==='radio'||el.type==='checkbox')return;showFieldError(el);},{signal});
+  root.addEventListener('input',event=>{const target=event.target as HTMLInputElement;if(target.name==='whatsapp'&&target.type==='tel'&&!target.value.trim().startsWith('+')&&target.selectionStart===target.value.length)target.value=formatPhone(target.value);if(target.getAttribute&&target.getAttribute('aria-invalid')==='true')showFieldError(target);if(target.name){draft[target.name]=target.type==='checkbox'?target.checked:target.value;save();}},{signal});
   root.addEventListener('change',async event=>{
     const target=event.target as HTMLInputElement,form=target.closest('form');if(!form||(busy&&!(availabilityBusy&&['fecha','lugar'].includes(target.name))))return;capture(form);
     if(target.name==='familia'){for(const k of ['marca','modelo','capacidad','ram','procesador','bateria','ciclos','accesorios','clasificacion','funcional','bloqueo','pantalla_rota','piezas_cambiadas'])delete draft[k];const brands=service.config().familias[draft.familia]?.marcas;if(brands?.length===1)draft.marca=brands[0];estimate=null;render();}
@@ -88,8 +163,13 @@ export function initializeCustomerFlow(service:Service, ready:()=>Promise<void>,
     const target=(event.target as Element).closest<HTMLElement>('button');if(!target||busy)return;
     if(target.hasAttribute('data-back'))go(Math.max(purchase?3:1,step-1));
     if(target.hasAttribute('data-edit-contact'))go(3);
-    if(target.hasAttribute('data-restart'))await start({product:purchase||undefined,tradeIn},true);
+    if(target.hasAttribute('data-restart'))await start({product:purchase||undefined,tradeIn:flow==='trade'},true);
+    if(target.hasAttribute('data-switch-sell'))await start({},true);
     if(target.hasAttribute('data-next-date'))await refreshSlots(true);
+    if(target.hasAttribute('data-first-slot')){await pickFirst();return;}
+    if(target.dataset.calDay){pickDay(target.dataset.calDay);return;}
+    if(target.dataset.calSlot){draft.horario=target.dataset.calSlot;save();render();return;}
+    if(target.dataset.calMonth){await showMonth(Number(target.dataset.calMonth));return;}
     if(target.hasAttribute('data-feedback')){feedback=true;render();}
     if(target.hasAttribute('data-resume')){feedback=false;render();}
   },{signal});
@@ -100,6 +180,7 @@ export function initializeCustomerFlow(service:Service, ready:()=>Promise<void>,
       if(step===1){go(2);return;}
       if(step===2){validateCustomerEquipment(draft,service.config());busy=true;render();estimate=await service.estimate(draft);if(estimate.monto_oferta_preliminar)track('oferta_mostrada',{monto_oferta:estimate.monto_oferta_preliminar,familia:draft.familia,modelo:draft.modelo});busy=false;go(3);return;}
       if(step===3){if(!String(draft.nombre||'').trim()||String(draft.whatsapp||'').replace(/\D/g,'').length<10||String(draft.whatsapp||'').replace(/\D/g,'').length>15)throw new Error('Revisa tu nombre y WhatsApp antes de continuar.');restored=false;date=date||mexicoDate();place=place||service.config().lugares[0];if(!purchase)track('cita_iniciada');go(4);await refreshSlots();return;}
+      if(!draft.horario){error='Elige un día y un horario para tu visita.';render();return;}
       if(!purchase){validateCustomerEquipment(draft,service.config());if(!draft.nombre||!draft.whatsapp||!draft.consentimiento){go(3);return;}}
       const payload={solicitud_id:requestId,tipo:purchase?'Compra':'Venta a STACK',equipo:purchase?null:draft,contact:{nombre:draft.nombre,whatsapp:draft.whatsapp},consentimiento:!!draft.consentimiento,
         inventario_id:purchase?.id||(draft.preferencia==='Trade-In'?draft.inventario_id:null),fecha_hora:`${date}T${draft.horario}:00-06:00`,lugar:place,preferencia_recepcion_valor:purchase?null:draft.preferencia,monto_visto:estimate?.monto_oferta_preliminar??null};
@@ -112,8 +193,8 @@ export function initializeCustomerFlow(service:Service, ready:()=>Promise<void>,
   },{signal});
   async function start(options:QuoteOptions={},force=false){
     await ready();await load();
-    if(!force&&(restored||draft.modelo||draft.nombre)&&!options.product&&!options.requestedProduct&&!options.tradeIn&&!purchase){go(step);if(step===4)await refreshSlots();return;}
-    slotsVersion++;busy=false;availabilityBusy=false;savedAt=Date.now();restored=false;draft={};tradeIn=!!options.tradeIn;purchase=options.product||null;estimate=null;feedback=false;error='';slots=[];date='';place=service.config().lugares[0];requestId=crypto.randomUUID();
+    if(!force&&(restored||draft.modelo||draft.nombre)&&!options.product&&!options.requestedProduct&&!purchase&&flow===(options.tradeIn?'trade':'sell')){go(step);if(step===4)await refreshSlots();return;}
+    slotsVersion++;monthCache.clear();month='';picked=false;busy=false;availabilityBusy=false;savedAt=Date.now();restored=false;draft={};tradeIn=!!options.tradeIn;flow=options.tradeIn?'trade':'sell';purchase=options.product||null;estimate=null;feedback=false;error='';slots=[];date='';place=service.config().lugares[0];requestId=crypto.randomUUID();
     if(options.requestedProduct)draft.inventario_id=options.requestedProduct.id;if(tradeIn)draft.preferencia='Trade-In';
     inventory=await service.inventory();track(purchase?'cita_iniciada':'cotizacion_iniciada',{producto_id:purchase?.id});go(purchase?3:1);
   }

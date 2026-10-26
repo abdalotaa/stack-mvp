@@ -1,0 +1,47 @@
+/* 404 as a STACK quote: light, on-brand, one authored moment (the value counts up, then the stamp lands). */
+.nf-page { min-height: 100dvh; display: flex; flex-direction: column; align-items: center; padding: 40px 20px 56px; background: #f5f6f8; color: #161a20; }
+.nf-brand { align-self: flex-start; width: min(1100px, 100%); margin: 0 auto 36px; font: 800 28px var(--font-heading), sans-serif; letter-spacing: -.04em; color: #161a20; }
+.nf-brand:focus-visible, .nf-home:focus-visible { outline: 2px solid var(--accent, #1452ec); outline-offset: 4px; border-radius: 4px; }
+.nf-title { margin: 0; max-width: 16ch; text-align: center; font: 800 clamp(36px, 6vw, 64px)/1 var(--font-heading), sans-serif; letter-spacing: -.035em; text-wrap: balance; }
+.nf-lede { margin: 18px 0 32px; max-width: 40ch; text-align: center; font-size: 17px; line-height: 1.55; color: #525b66; }
+
+.nf-quote { position: relative; width: min(520px, 100%); padding: 24px 28px 28px; background: #fff; border-radius: 16px; box-shadow: 0 40px 80px -40px #0f172a55; animation: nf-rise 700ms cubic-bezier(.23,1,.32,1) both; }
+.nf-quote-head { display: flex; justify-content: space-between; align-items: baseline; padding-bottom: 16px; font-size: 13px; font-weight: 700; letter-spacing: .02em; color: #525b66; }
+.nf-folio { color: #161a20; }
+.nf-rows { margin: 0; display: grid; }
+.nf-rows > div { display: flex; justify-content: space-between; align-items: center; gap: 16px; min-height: 52px; border-top: 1px solid #eef0f4; font-size: 15px; }
+.nf-rows dt { color: #626972; }
+.nf-rows dd { margin: 0; font-weight: 600; text-align: right; overflow-wrap: anywhere; }
+.nf-path { max-width: 22ch; }
+.nf-grades { display: inline-flex; align-items: center; gap: 6px; }
+.nf-grades b { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: #e6e9ef; color: #98a1ae; font-size: 12px; }
+.nf-grades span { margin-left: 8px; font-size: 14px; color: #626972; font-weight: 500; }
+.nf-state { display: inline-flex; align-items: center; gap: 8px; color: #b91c1c; }
+.nf-state i { width: 10px; height: 10px; border-radius: 50%; background: #dc2626; animation: nf-blink 1.6s ease-in-out infinite; }
+
+.nf-sep { position: relative; margin: 12px -28px 0; border-top: 2px dashed #dde1e8; }
+.nf-sep::before, .nf-sep::after { content: ''; position: absolute; top: -11px; width: 20px; height: 20px; border-radius: 50%; background: #f5f6f8; }
+.nf-sep::before { left: -10px; } .nf-sep::after { right: -10px; }
+.nf-total { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; padding-top: 22px; }
+.nf-total span { font-size: 15px; font-weight: 600; color: #626972; padding-bottom: 8px; }
+.nf-total strong { font: 800 clamp(48px, 11vw, 68px)/1 var(--font-heading), sans-serif; letter-spacing: -.04em; font-variant-numeric: tabular-nums; }
+.nf-total small { font-size: 15px; font-weight: 600; letter-spacing: 0; color: #626972; }
+.nf-note { margin: 14px 0 0; font-size: 14px; line-height: 1.55; color: #626972; }
+
+.nf-stamp { position: absolute; right: -14px; top: -34px; padding: 6px 14px; border: 3px solid #dc2626; border-radius: 8px; color: #dc2626; font: 800 clamp(18px, 4vw, 22px)/1.1 var(--font-heading), sans-serif; letter-spacing: .02em; text-transform: uppercase; background: #ffffffd9; rotate: 7deg; opacity: 0; scale: 1.8; pointer-events: none; }
+.nf-stamp.is-in { opacity: 1; scale: 1; transition: opacity 120ms ease, scale 320ms cubic-bezier(.34,1.56,.64,1); }
+
+.nf-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-top: 32px; }
+.nf-actions .primary, .nf-actions .secondary { width: auto; min-width: 180px; min-height: 52px; margin: 0; justify-content: center; font-size: 15px; }
+.nf-home { margin-top: 12px; min-height: 44px; display: inline-flex; align-items: center; font-size: 14px; font-weight: 600; color: #525b66; text-decoration: underline; text-underline-offset: 4px; }
+.nf-home:hover { color: #161a20; }
+
+@keyframes nf-rise { from { opacity: 0; translate: 0 24px; } to { opacity: 1; translate: 0 0; } }
+@keyframes nf-blink { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
+@media (max-width: 520px) {
+  .nf-quote { padding: 20px 20px 24px; }
+  .nf-sep { margin-inline: -20px; }
+  .nf-stamp { right: -6px; top: -32px; }
+  .nf-path { max-width: 16ch; }
+}
+@media (prefers-reduced-motion: reduce) { .nf-quote, .nf-state i { animation: none; } .nf-stamp.is-in { transition: none; } }

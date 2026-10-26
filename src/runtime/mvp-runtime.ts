@@ -6,7 +6,7 @@ import { bookLocalAppointment } from '../lib/public-booking.ts';
 import { reviewQuoteAmount } from '../lib/quote-review.ts';
 import { inventoryDeletionSummary, deleteLocalInventory } from '../lib/inventory-deletion.ts';
 import { isInventoryPublished, setLocalInventoryVisibility } from '../lib/inventory-visibility.ts';
-import { availableAppointmentSlots, saveLocalAdminAppointment, deleteLocalAppointment, groupQuotes, quoteDisplayStatus, quoteReadyForAppointment, normalizeQuoteResult, inactiveAppointmentStatuses } from '../lib/admin-scheduling.ts';
+import { availableAppointmentSlots, availableSlotsByDay, saveLocalAdminAppointment, deleteLocalAppointment, groupQuotes, quoteDisplayStatus, quoteReadyForAppointment, normalizeQuoteResult, inactiveAppointmentStatuses } from '../lib/admin-scheduling.ts';
 import { approveLocalTradeIn, acceptLocalQuote, updateLocalQuoteIntent } from '../lib/trade-in.ts';
 import { renderActivityDashboard, type ActivityState } from '../lib/activity-dashboard.ts';
 import { mexicoDate, shiftDay, renderAppointmentCalendar, type CalendarState } from '../lib/appointment-calendar.ts';
@@ -102,10 +102,13 @@ const motionUI = (() => {
           { opacity: 1, transform: 'none' },
         ], { duration: 460, delay }));
       };
+      arrive(root.querySelector('.quote-exit'), 0, 6);
       arrive(root.querySelector('.quote-topline'), 0, 10);
       arrive(root.querySelector('.quote-progress'), 30, 10);
       arrive(root.querySelector('#quote-heading'), 40, 14);
       arrive(root.querySelector('.quote-intro'), 80, 14);
+      arrive(root.querySelector('.quote-resume'), 60, 10);
+      arrive(root.querySelector('.trade-exchange'), 90, 12);
       root.querySelectorAll('.quote-content form > *').forEach((element, index) => {
         arrive(element, 110 + Math.min(index * 35, 140), 18);
       });
@@ -180,9 +183,17 @@ const motionUI = (() => {
       element.querySelectorAll('.process-motion-flow').forEach((line,index)=>play(line,[{transform:`${axis}(0)`},{transform:`${axis}(1)`}],{duration:992,delay:480+index*1040}));
       element.querySelectorAll('.process-grid article h3').forEach((heading,index)=>play(heading,[{opacity:.55,transform:'translateY(6px)'},{opacity:1,transform:'none'}],{duration:720,delay:index*1040}));
     }else if(element.getAttribute('data-motion-scene')==='inspection'){
-      element.querySelectorAll('.inspection-motion-tag').forEach((tag,index)=>{
-        play(tag,[{transform:'translateY(6px)',opacity:.25},{transform:'none',opacity:1}],{duration:720,delay:index*672});
-        play(element.querySelectorAll('.inspection-copy li svg')[index],[{opacity:.6},{opacity:1}],{duration:720,delay:index*672});
+      play(element.querySelector('.inspection-editorial img'),[{opacity:.5,transform:'translateY(14px) scale(1.08)'},{opacity:1,transform:'scale(1.16)'}],{duration:640});
+      element.querySelectorAll('.inspection-copy li').forEach((item,index)=>{
+        play(item,[{opacity:.3,transform:'translateX(-10px)'},{opacity:1,transform:'none'}],{duration:480,delay:160+index*110});
+        play(item.querySelector('svg'),[{transform:'scale(.6)'},{transform:'scale(1.15)',offset:.6},{transform:'scale(1)'}],{duration:520,delay:200+index*110});
+      });
+    }else if(element.getAttribute('data-motion-scene')==='grades'){
+      element.querySelectorAll('.grade-card').forEach((card,index)=>{
+        const base=index*360;
+        play(card.querySelector('.grade-letter'),[{transform:'scale(.6)',opacity:.4},{transform:'scale(1.14)',opacity:1,offset:.6},{transform:'scale(1)',opacity:1}],{duration:640,delay:base});
+        card.querySelectorAll('.grade-meter i.on').forEach((segment,step)=>play(segment,[{transform:'scaleX(0)'},{transform:'scaleX(1)'}],{duration:420,delay:base+240+step*160}));
+        play(card.querySelector('.grade-ring'),[{transform:'scale(1)',opacity:.55},{transform:'scale(1.9)',opacity:0}],{duration:900,delay:base+420});
       });
     }else if(element.getAttribute('data-motion-scene')==='sale'){
       element.querySelectorAll('.sale-motion-step').forEach((step,index)=>play(step,[{transform:`translateX(${index===0?-8:8}px)`,opacity:.45},{transform:'none',opacity:1}],{duration:800,delay:index*704}));
@@ -255,22 +266,61 @@ const motionUI = (() => {
     });
   }
 
+  // The one authored moment of the landing: the veil lifts like a curtain while the hero assembles itself.
+  function heroSequence() {
+    const hero = document.querySelector<HTMLElement>('#page .hero');
+    if (!hero || hero.getBoundingClientRect().bottom <= 0) return;
+    const base = 240;
+    const image = hero.querySelector<HTMLImageElement>('.hero-image');
+    if (image) {
+      revealed.add(image);
+      const arrive = () => {
+        if (!image.isConnected || !image.naturalWidth || byId('page').hidden || !enabled() || document.hidden) return;
+        animateGraphic(image, [
+          { opacity: .35, transform: 'scale(1.12)', filter: 'blur(12px)' },
+          { opacity: 1, transform: 'none', filter: 'blur(0)' },
+        ], { duration: 1500, delay: base });
+      };
+      if (image.complete) arrive(); else image.addEventListener('load', arrive, { once: true, signal });
+    }
+    const heading = hero.querySelector<HTMLElement>('h1');
+    if (heading) {
+      revealed.add(heading);
+      // Each word rises out of its own mask.
+      const nodes = [...heading.childNodes];
+      heading.textContent = '';
+      for (const node of nodes) {
+        if (node.nodeType !== Node.TEXT_NODE) { heading.append(node); continue; }
+        for (const token of (node.textContent || '').split(/(\s+)/)) {
+          if (!token) continue;
+          if (/^\s+$/.test(token)) { heading.append(' '); continue; }
+          const mask = document.createElement('span');
+          mask.className = 'hero-word';
+          const word = document.createElement('span');
+          word.textContent = token;
+          mask.append(word);
+          heading.append(mask);
+        }
+      }
+      heading.querySelectorAll('.hero-word > span').forEach((word, index) => {
+        animateGraphic(word, [{ transform: 'translateY(108%)' }, { transform: 'none' }], { duration: 950, delay: base + 140 + index * 75 });
+      });
+    }
+    const rise = (selector: string, delay: number) => hero.querySelectorAll(selector).forEach((element, index) => {
+      animateGraphic(element, [{ opacity: 0, transform: 'translateY(22px)' }, { opacity: 1, transform: 'none' }], { duration: 800, delay: base + delay + index * 90 });
+    });
+    rise('.hero-description', 700);
+    rise('.hero-actions > *', 820);
+    rise('.hero-note', 1000);
+    document.querySelectorAll('.site-header .logo, .site-header nav > *, .site-header .header-tools > *').forEach((element, index) => {
+      animateGraphic(element, [{ opacity: 0, transform: 'translateY(-12px)' }, { opacity: 1, transform: 'none' }], { duration: 700, delay: base + 120 + index * 55 });
+    });
+  }
+
   function page({ entrance = false } = {}) {
     observer.disconnect();revealObserver.disconnect();focalAnimations.forEach(animation=>animation.cancel());focalAnimations.clear();
     if(!enabled())return;
-    if (entrance) {
-      const image = document.querySelector<HTMLImageElement>('#page .hero-image');
-      const rect = image?.getBoundingClientRect();
-      if (image && rect && rect.top < innerHeight && rect.bottom > 0) {
-        revealed.add(image);
-        heroEntrance(image);
-      }
-      const heading = document.querySelector('#page .hero h1');
-      if (heading && heading.getBoundingClientRect().bottom > 0) {
-        revealed.add(heading);
-        enter(heading, { distance: 24, duration: 560 });
-      }
-    }
+    if (entrance) heroSequence();
     // Observe the final landing DOM, including the asynchronous inventory refresh.
     // Content is visible by default: skipping/cancelling an entrance never hides it.
     all('#page .hero-image, #page .hero h1, #page .section-heading, #page .trust-strip > div, #page .family-strip > a, #page .merch-grid > a, #page .product-grid > article, #page .grade-grid > article, #page .inspection-copy > h2, #page .trade-in-copy > h2, #page .sell-copy > h2, #page .faq > h2, #page .faq details').forEach(element => {
@@ -308,15 +358,10 @@ const motionUI = (() => {
   }
 
   const faqTransitions = new WeakMap<HTMLDetailsElement, { animation: Animation; open: boolean }>();
-  document.addEventListener('click', event => {
-    const summary = controlTarget(event).closest<HTMLElement>('.faq summary');
-    if (!summary || !enabled(true)) return;
-    const details = summary.parentElement as HTMLDetailsElement;
+  function animateFaq(details: HTMLDetailsElement, open: boolean) {
     const previous = faqTransitions.get(details);
-    const open = previous ? !previous.open : !details.open;
-    event.preventDefault();
-    const from = details.getBoundingClientRect().height;
     previous?.animation.cancel();
+    const from = details.getBoundingClientRect().height;
     details.open = open;
     const to = details.getBoundingClientRect().height;
     // Keep native content available until the closing animation finishes.
@@ -334,6 +379,36 @@ const motionUI = (() => {
       details.classList.remove('is-closing');
       faqTransitions.delete(details);
     };
+  }
+  document.addEventListener('click', event => {
+    const summary = controlTarget(event).closest<HTMLElement>('.faq summary');
+    if (!summary || !enabled(true)) return;
+    const details = summary.parentElement as HTMLDetailsElement;
+    const previous = faqTransitions.get(details);
+    const open = previous ? !previous.open : !details.open;
+    event.preventDefault();
+    // One answer at a time: opening a question folds the others.
+    if (open) details.closest('.faq')?.querySelectorAll<HTMLDetailsElement>('details').forEach(other => {
+      if (other !== details && (other.open || faqTransitions.get(other)?.open)) animateFaq(other, false);
+    });
+    animateFaq(details, open);
+  }, {signal});
+  // Without animation the native toggle still keeps a single answer open.
+  document.addEventListener('toggle', event => {
+    const details = event.target as HTMLDetailsElement;
+    if (!details.matches?.('.faq details') || !details.open || faqTransitions.has(details)) return;
+    details.closest('.faq')?.querySelectorAll<HTMLDetailsElement>('details[open]').forEach(other => { if (other !== details && !faqTransitions.has(other)) other.open = false; });
+  }, { capture: true, signal });
+  document.addEventListener('click', event => {
+    const toggle = controlTarget(event).closest<HTMLElement>('[data-faq-more]');
+    if (!toggle) return;
+    const extra = document.getElementById('faq-extra');
+    if (!extra) return;
+    const expand = extra.hidden;
+    extra.hidden = !expand;
+    toggle.setAttribute('aria-expanded', String(expand));
+    const label = toggle.querySelector('span');
+    if (label) label.textContent = expand ? 'Ver menos preguntas' : `Ver ${toggle.dataset.faqMore} preguntas más`;
   }, {signal});
 
   reducedMotion.addEventListener('change', () => {
@@ -419,6 +494,10 @@ const StackService = (() => {
     if(mode!=='local') return request<string[]>(`disponibilidad?fecha=${encodeURIComponent(fecha)}&lugar=${encodeURIComponent(lugar)}`,undefined,'GET');
     return availableAppointmentSlots(db.config,db.citas,fecha);
   }
+  async function availabilityRange(desde: string, hasta: string, lugar: string) {
+    if(mode!=='local') return request<Record<string,string[]>>(`disponibilidad?desde=${encodeURIComponent(desde)}&hasta=${encodeURIComponent(hasta)}&lugar=${encodeURIComponent(lugar)}`,undefined,'GET');
+    return availableSlotsByDay(db.config,db.citas,desde,hasta);
+  }
   async function adminAvailability(fecha: string,lugar: string,excludeId?: string) {
     if(mode!=='local')return request<string[]>(`admin/disponibilidad?fecha=${encodeURIComponent(fecha)}&lugar=${encodeURIComponent(lugar)}${excludeId?'&excluir='+encodeURIComponent(excludeId):''}`,undefined,'GET');
     const old=db.citas.find(c=>c.id===excludeId);
@@ -491,7 +570,7 @@ const StackService = (() => {
   }
   async function login(email: string,password: string) { const result=await request('login',{email,password}); token=result.access_token; sessionStorage.setItem('stack_token',token); return result; }
   function logout(){token=''; sessionStorage.removeItem('stack_token');}
-  return {estimate,submitRequest,requestStatus,init,config,inventory,inventoryVisibility,deleteInventory,quote,quoteIntent,feedback,availability,adminAvailability,scheduleAppointment,deleteAppointment,book,approveTradeIn,event,admin,save,importPrices,importStock,upload,login,logout,mode:()=>mode};
+  return {estimate,submitRequest,requestStatus,init,config,inventory,inventoryVisibility,deleteInventory,quote,quoteIntent,feedback,availability,availabilityRange,adminAvailability,scheduleAppointment,deleteAppointment,book,approveTradeIn,event,admin,save,importPrices,importStock,upload,login,logout,mode:()=>mode};
 })();
 
 
@@ -546,9 +625,9 @@ function premiumContent() {
   query('.section-heading h2').textContent = 'Encuentra tu próximo favorito.';
   equipment.querySelector<HTMLElement>('.section-heading p:not(.eyebrow)')!.textContent = 'Compara modelos, capacidad, condición y precio. Todos los datos de esta selección son ilustrativos.';
   equipment.querySelector<HTMLElement>('.section-heading')!.insertAdjacentHTML('afterend', `<form class="catalog-search equipment-search"><label>${icon('search')}<input type="search" placeholder="Busca iPhone, iPad, Mac o una marca..." aria-label="Buscar en el catálogo"></label><button class="primary" type="submit">Buscar ${icon('arrow-right')}</button></form>`);
-  equipment.querySelector<HTMLElement>('.product-grid')!.insertAdjacentHTML('beforebegin', `<div class="catalog-status"><span id="result-count" role="status" aria-live="polite"></span><button type="button" id="clear-filters">${icon('rotate-ccw')} Limpiar filtros</button><span>Precios de ejemplo · MXN</span></div>`);
+  equipment.querySelector<HTMLElement>('.product-grid')!.insertAdjacentHTML('beforebegin', `<div class="catalog-status"><span id="result-count" role="status" aria-live="polite"></span><span>Precios de ejemplo · MXN</span></div>`);
   query('.trust-strip').insertAdjacentHTML('afterend', `<section class="family-strip" aria-label="Comprar por familia">${[['iPhone',photos.iphone15,'Siempre contigo'],['iPad',photos.ipadBlue,'Ideas sin límites'],['Mac',photos.work,'Potencia para crear'],['Windows',photos.laptop,'Trabajo a tu ritmo']].map(([name,image,description])=>`<a href="#equipos" data-filter="${name}"><img ${imageAttributes(image, '76px')} loading="lazy" alt="${name}, imagen de referencia"><span><strong>${name}</strong><small>${description}</small></span>${icon('arrow-right')}</a>`).join('')}</section>`);
-  query('.process').insertAdjacentHTML('beforebegin', `<section class="condition-guide section-wrap" id="condicion"><div class="section-heading"><div><h2>Segunda vida.<br>Primera claridad.</h2><p>La condición de un equipo debe ser tan fácil de entender como su precio.</p></div><span class="guide-note">Guía de condición propuesta<br>para el catálogo de STACK.</span></div><div class="grade-grid">${[['sparkles','Excelente','Una apariencia casi impecable. Puede presentar marcas mínimas de uso.','Para quienes cuidan cada detalle.'],['badge-check','Muy buena','Marcas ligeras en la carcasa. Un equipo con uso visible, sin daños estéticos importantes.','El equilibrio entre condición y precio.'],['scan-eye','Buena','Rayones o desgaste visible, descritos en la ficha. Las fotos deben mostrar cada detalle.','Más valor para lo que necesitas.']].map(([symbol,title,description,note])=>`<article>${icon(symbol)}<h3>${title}</h3><p>${description}</p><small>${note}</small></article>`).join('')}</div><p class="condition-footnote">La condición estética y el estado de batería se indican por separado. Las fichas de este mock muestran datos de ejemplo.</p></section><section class="inspection-section section-wrap"><div class="inspection-editorial"><img ${imageAttributes(photos.ipadPro)} alt="iPad Pro, fotografía editorial de producto" loading="lazy"><span>Detalles que hacen la diferencia.</span></div><div class="inspection-copy"><h2>Todo lo importante,<br>a la vista.</h2><p>Este es el protocolo de revisión propuesto para cada equipo en STACK.</p><ul>${[['scan-line','Pantalla y respuesta táctil'],['battery-charging','Batería y carga'],['camera','Cámaras, audio y micrófono'],['wifi','Conectividad y puertos'],['fingerprint','Biometría y estado de bloqueo'],['package-check','Condición y accesorios incluidos']].map(([symbol,title])=>`<li>${icon(symbol)}${title}</li>`).join('')}</ul><a href="#equipos">Ver catálogo ${icon('arrow-right')}</a></div></section>`);
+  query('.process').insertAdjacentHTML('beforebegin', `<section class="condition-guide section-wrap" id="condicion"><div class="section-heading"><div><h2>Segunda vida.<br>Primera claridad.</h2><p>La condición de un equipo debe ser tan fácil de entender como su precio.</p></div></div><div class="grade-grid">${[['sparkles','Excelente','Una apariencia casi impecable. Puede presentar marcas mínimas de uso.','Para quienes cuidan cada detalle.'],['badge-check','Muy buena','Marcas ligeras en la carcasa. Un equipo con uso visible, sin daños estéticos importantes.','El equilibrio entre condición y precio.'],['scan-eye','Buena','Rayones o desgaste visible, descritos en la ficha. Las fotos deben mostrar cada detalle.','Más valor para lo que necesitas.']].map(([symbol,title,description,note])=>`<article>${icon(symbol)}<h3>${title}</h3><p>${description}</p><small>${note}</small></article>`).join('')}</div><p class="condition-footnote">La condición estética y el estado de batería se indican por separado. Las fichas de este mock muestran datos de ejemplo.</p></section><section class="inspection-section section-wrap"><div class="inspection-editorial"><img src="/assets/ipad-pencil.webp" width="678" height="452" decoding="async" alt="iPad Pro con Apple Pencil sobre fondo negro, imagen de referencia" loading="lazy"></div><div class="inspection-copy"><h2>Todo lo importante,<br>a la vista.</h2><p>Este es el protocolo de revisión propuesto para cada equipo en STACK.</p><ul>${[['scan-line','Pantalla y respuesta táctil'],['battery-charging','Batería y carga'],['camera','Cámaras, audio y micrófono'],['wifi','Conectividad y puertos'],['fingerprint','Biometría y estado de bloqueo'],['package-check','Condición y accesorios incluidos']].map(([symbol,title])=>`<li>${icon(symbol)}${title}</li>`).join('')}</ul></div></section>`);
   const steps = all('.process-grid article');
   const copy = [['search','Elige tu equipo','Filtra por familia o marca. Compara la capacidad, condición y batería en cada ficha.'],['messages-square','Confirma los detalles','Consulta disponibilidad, accesorios, cobertura y opciones de entrega antes de comprar.'],['package-check','Recibe y empieza','Conoce las condiciones de entrega y revisión. Tu siguiente historia comienza con un equipo listo para ti.']];
   steps.forEach((element,index)=>{const [symbol,title,description]=copy[index];element.innerHTML=`<span class="step-number">0${index+1}</span>${icon(symbol)}<h3>${title}</h3><p>${description}</p>`;});
@@ -559,8 +638,6 @@ function premiumContent() {
     ['¿Los equipos tienen garantía?', 'La propuesta muestra una cobertura ilustrativa de 90 días en las fichas. Su alcance, exclusiones y procedimiento requieren definición con STACK antes de ofrecerla al público.'],
     ['¿Cómo se entrega mi equipo?', 'La entrega se coordinaría después de confirmar disponibilidad. Zona de cobertura, costo, tiempos y opciones de recolección deben confirmarse con STACK; este mock no genera pedidos ni envíos.'],
   ].map(([title,text])=>`<details><summary>${title}${icon('plus')}</summary><p>${text}</p></details>`).join(''));
-  query<HTMLImageElement>('.sell-band > img').src = photos.work;
-  query<HTMLImageElement>('.sell-band > img').alt = 'MacBook Air, fotografía de producto';
 }
 
 let productDetails = function(item: DisplayProduct) {
@@ -646,11 +723,11 @@ let render = function({ entrance = false } = {}){
   byId('page').innerHTML=`
     ${current==='catalogo'?`<form class="catalog-search"><label>${icon('search')}<input type="search" placeholder="¿Qué equipo estás buscando?" aria-label="Buscar equipo"></label><button class="primary" type="submit">Buscar ${icon('arrow-right')}</button></form>`:''}
     <section class="hero"><img class="hero-image" ${imageAttributes(current==='circular'?photos.work:current==='transparencia'?photos.desk:photos.hero)} alt="Laptop premium sobre un escritorio"><div class="hero-overlay"></div><div class="hero-copy"><p class="eyebrow">${t.eyebrow}</p><h1>${t.title}</h1><p class="hero-description">${t.description}</p><div class="hero-actions"><a class="primary" href="#equipos">${t.cta} ${icon('arrow-right')}</a><button class="secondary" data-sell>Cotizar mi equipo ${icon('arrow-up-right')}</button></div><div class="hero-note">${icon('sparkles')} Tecnología con más futuro.</div></div>${current==='transparencia'?`<aside class="inspection"><div class="inspection-title">Conoce cada detalle ${icon('scan-line')}</div><img ${imageAttributes(photos.laptop)} alt="Equipo de ejemplo"><dl><div><dt>Condición</dt><dd>Muy buena</dd></div><div><dt>Memoria</dt><dd>16 GB RAM</dd></div><div><dt>Almacenamiento</dt><dd>512 GB SSD</dd></div><div><dt>Incluye</dt><dd>Cargador</dd></div></dl><span>Ficha ilustrativa</span></aside>`:''}${current==='circular'?`<div class="circular-stamp">BUENA TECNOLOGÍA<br>${icon('refresh-cw')}<br>OTRA OPORTUNIDAD</div>`:''}</section>
-    <section class="trust-strip"><div>${icon('badge-check')}<span>Equipos seleccionados<small>Para seguir haciendo más</small></span></div><div>${icon('clipboard-check')}<span>Detalles a la vista<small>Elige con información clara</small></span></div><div>${icon('refresh-cw')}<span>Compra y vende<small>La tecnología sigue en movimiento</small></span></div></section>
+    <section class="trust-strip"><div>${icon('badge-check')}<span>Equipos seleccionados<small>Para seguir haciendo más</small></span></div><div>${icon('clipboard-check')}<span>Condición clara<small>Clasificación A, B o C en cada ficha</small></span></div><div>${icon('user-check')}<span>Revisión en persona<small>Confirmas el equipo antes de cerrar</small></span></div></section>
     ${current==='catalogo'?`<section class="categories"><a href="#equipos" data-filter="Todos">${icon('laptop')}<span>Laptops<small>Trabajo, estudio y más</small></span>${icon('arrow-right')}</a><a href="#equipos" data-filter="Mac">${icon('command')}<span>Mac<small>Tu lado creativo</small></span>${icon('arrow-right')}</a><a href="#equipos" data-filter="Windows">${icon('monitor')}<span>Windows<small>Productividad a tu ritmo</small></span>${icon('arrow-right')}</a><button data-sell>${icon('refresh-cw')}<span>Vende tu equipo<small>Una nueva oportunidad</small></span>${icon('arrow-right')}</button></section>`:''}
-    <section class="equipment section-wrap" id="equipos"><div class="section-heading"><div><h2>${t.section}</h2><p>${t.subtitle}</p></div><a href="#equipos" id="show-all">Ver todos ${icon('arrow-right')}</a></div><div class="filters" aria-label="Filtrar equipos">${['Todos','Mac','Windows'].map(f=>`<button data-filter="${f}" aria-pressed="${f===filter}">${f==='Todos'?'Todos los equipos':f}</button>`).join('')}<span>Selección ilustrativa</span></div><div class="product-grid">${cards()}</div><div class="empty" hidden>No encontramos equipos con ese nombre.</div></section>
+    <section class="equipment section-wrap" id="equipos"><div class="section-heading"><div><h2>${t.section}</h2><p>${t.subtitle}</p></div></div><div class="filters" aria-label="Filtrar equipos">${['Todos','Mac','Windows'].map(f=>`<button data-filter="${f}" aria-pressed="${f===filter}">${f==='Todos'?'Todos los equipos':f}</button>`).join('')}<span>Selección ilustrativa</span></div><div class="product-grid">${cards()}</div><div class="empty" hidden>No encontramos equipos con ese nombre.</div></section>
     <section class="process section-wrap" id="proceso"><div class="section-heading"><div><p class="eyebrow">${current==='transparencia'?'CADA DETALLE CUENTA':'ASÍ DE SIMPLE'}</p><h2>${current==='transparencia'?'La confianza está en los detalles.':'Tu próximo equipo, sin complicarte.'}</h2></div><span class="process-intro">Una mejor forma de darle<br>continuidad a la tecnología.</span></div><div class="process-grid">${(current==='transparencia'?[['keyboard','Funcionamiento','Teclado, pantalla y conexiones. Conoce los componentes de cada equipo.'],['scan-eye','Condición visible','Una descripción clara del estado estético y los detalles del equipo.'],['file-check-2','Información completa','Características y accesorios en una ficha fácil de comparar.']]:[['search','Encuentra el tuyo','Explora equipos y elige el que mejor se adapte a lo que haces.'],['list-checks','Conoce los detalles','Consulta las características y la condición antes de decidir.'],['laptop','Empieza lo que sigue','Un equipo con otra historia, listo para ser parte de la tuya.']]).map((s,i)=>`<article><span class="step-number">0${i+1}</span>${icon(s[0])}<h3>${s[1]}</h3><p>${s[2]}</p></article>`).join('')}</div></section>
-    <section class="sell-band"><img ${imageAttributes(photos.laptop)} alt="Laptop con una nueva oportunidad" loading="lazy"><div class="sell-copy"><h2>${t.sell}</h2><p>${t.sellText}</p><button class="primary" data-sell>Cotizar mi equipo ${icon('arrow-up-right')}</button></div></section>
+    <section class="sell-band"><img src="/assets/macbook-dark.webp" width="1728" height="912" decoding="async" alt="MacBook negra entreabierta sobre fondo oscuro, imagen de referencia" loading="lazy"><div class="sell-copy"><h2>${t.sell}</h2><p>${t.sellText}</p><button class="primary" data-sell>Cotizar mi equipo ${icon('arrow-up-right')}</button></div></section>
     <section class="faq section-wrap"><h2>Todo claro, desde el principio.</h2><div>${[['¿Qué significa un equipo de segunda vida?','Es un equipo que tuvo un dueño anterior y puede seguir siendo útil. Su condición y características se presentan en su ficha.'],['¿Puedo vender mi equipo a STACK?','Esta propuesta contempla un flujo de cotización. Puedes probarlo con el botón “Cotizar mi equipo”; en este mock no se envían datos.'],['¿Los equipos y precios están disponibles?','El inventario, los precios y las condiciones de esta propuesta son ilustrativos. La disponibilidad y las políticas finales se definirán con STACK.']].map(q=>`<details><summary>${q[0]}${icon('plus')}</summary><p>${q[1]}</p></details>`).join('')}</div></section>`;
   renderIcons();
   query('.sell-band').insertAdjacentHTML('beforebegin', `<section class="trade-in-band section-wrap" id="trade-in"><div class="trade-in-copy"><p class="eyebrow">STACK TRADE IN</p><h2>Tu Mac o iPhone.<br>A cuenta de lo que sigue.</h2><p>Tomamos tu Mac o iPhone a cuenta para que estrenes tu próximo equipo. Cotiza el tuyo, conoce su valor y paga la diferencia.</p><button class="primary" data-trade-in>Cotizar mi Trade In ${icon('arrow-right')}</button><small>El valor a cuenta se confirma después de revisar tu equipo.</small></div><div class="trade-in-media trade-motion" role="group" aria-label="Tu equipo se usa a cuenta de tu próximo equipo"><figure class="trade-motion-source"><span class="trade-device-stage"><img ${imageAttributes('/assets/trade-in-equipo-actual.png')} alt="iPhone blanco como ejemplo del equipo que entregas" loading="lazy"></span><figcaption>El que tienes</figcaption></figure><div class="trade-motion-transfer" aria-hidden="true"><div class="trade-motion-line"></div><span class="trade-motion-value"><svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17h33m-7-7 7 7-7 7M41 31H8m7-7-7 7 7 7"/></svg></span></div><figure class="trade-motion-next"><span class="trade-device-stage"><img ${imageAttributes('/assets/trade-in-equipo-siguiente.png')} alt="iPhone color vino como ejemplo del equipo que quieres" loading="lazy"></span><figcaption>El que quieres</figcaption></figure><div class="trade-motion-caption"><span>El valor de tu equipo se aplica al siguiente.</span><button type="button" data-replay-trade aria-label="Volver a ver el intercambio">${icon('rotate-ccw')}Ver intercambio</button></div></div><ol class="trade-in-steps"><li><span>1</span>Cotiza tu Mac o iPhone</li><li><span>2</span>Elige tu próximo equipo</li><li><span>3</span>Entrega el tuyo y paga la diferencia</li></ol></section>`);
@@ -1078,22 +1155,51 @@ const StackMVP = (() => {
   const C=StackCore, esc=C.escape;
   let items: DataRecord[]=[], ready: Promise<void>;
   let stockFilter='Todos',catalogFilters:CatalogFilters={},catalogScroll=0,restoreCatalogPosition=false;
-  let catalogOptionsOpen=matchMedia('(min-width:761px)').matches;
+  let catalogOptionsOpen=false;
   const catalogStorageKey=`stack_catalog_view_v1_${demo?'demo':'site'}`;
   try { const saved=JSON.parse(sessionStorage.getItem(catalogStorageKey)||'null');if(saved){
     catalogFilters=restoreCatalogFilters(saved.filters);filter=catalogFilters.family||'Todos';brandFilter=catalogFilters.brand||'Todas';searchQuery=catalogFilters.query||'';stockFilter=catalogFilters.availability||'Todos';
-    catalogScroll=typeof saved.scroll==='number'&&Number.isFinite(saved.scroll)?Math.max(0,saved.scroll):0;restoreCatalogPosition=!!saved.returning;catalogOptionsOpen=typeof saved.optionsOpen==='boolean'?saved.optionsOpen:catalogOptionsOpen;
+    catalogScroll=typeof saved.scroll==='number'&&Number.isFinite(saved.scroll)?Math.max(0,saved.scroll):0;restoreCatalogPosition=!!saved.returning;catalogOptionsOpen=!matchMedia('(max-width:760px)').matches&&typeof saved.optionsOpen==='boolean'?saved.optionsOpen:catalogOptionsOpen;
   }}catch{/* Use the current catalogue if storage is unavailable. */}
-  function saveCatalogState(){try{const panel=document.querySelector<HTMLDetailsElement>('.catalog-refine-panel');if(panel)catalogOptionsOpen=panel.open;
+  function saveCatalogState(){try{const panel=document.querySelector<HTMLElement>('.catalog-refine-panel');if(panel)catalogOptionsOpen=!panel.hidden;
     sessionStorage.setItem(catalogStorageKey,JSON.stringify({filters:{...catalogFilters,query:searchQuery,family:filter,brand:brandFilter,availability:stockFilter},scroll:catalogScroll,returning:restoreCatalogPosition,optionsOpen:catalogOptionsOpen}));
   }catch{/* Filters remain usable without browser storage. */}}
-  persistCatalogState=saveCatalogState;
+  persistCatalogState=()=>{saveCatalogState();renderActiveFilters();};
   showCatalogResults=()=>{restoreCatalogPosition=false;saveCatalogState();const pagePath=location.pathname.startsWith('/equipos/')?'/':location.pathname;history.pushState(null,'',`${pagePath}${location.search}#equipos`);route();byId('equipos').scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});};
   function catalogRefinements(){
     const capacities=[...new Set([...products.map(catalogCapacity).filter((v):v is string=>!!v),...(catalogFilters.capacity?[catalogFilters.capacity]:[])])].sort((a,b)=>a.localeCompare(b,'es-MX',{numeric:true}));
-    const options=(name:string,values:[string,string][],selected:string)=>`<select name="${name}">${values.map(([value,label])=>`<option value="${esc(value)}" ${value===selected?'selected':''}>${esc(label)}</option>`).join('')}</select>`;
-    return `<details class="catalog-refine-panel" ${catalogOptionsOpen?'open':''}><summary>Precio, capacidad, condición y orden</summary><form id="catalog-refine-form"><label>Precio mínimo (MXN)<input type="number" name="minimum" min="0" step="1" inputmode="numeric" value="${esc(catalogFilters.minimum??'')}" placeholder="Sin mínimo"></label><label>Precio máximo (MXN)<input type="number" name="maximum" min="0" step="1" inputmode="numeric" value="${esc(catalogFilters.maximum??'')}" placeholder="Sin máximo"></label><label>Capacidad${options('capacity',[['','Cualquier capacidad'],...capacities.map(c=>[c,c] as [string,string])],catalogFilters.capacity||'')}</label><label>Condición${options('condition',[['','Cualquier condición'],['A','A · Excelente'],['B','B · Buena'],['C','C · Con desgaste']],catalogFilters.condition||'')}</label><label>Ordenar por${options('sort',[['default','Selección de STACK'],['price-asc','Menor precio'],['price-desc','Mayor precio'],['name','Nombre']],catalogFilters.sort||'default')}</label><button class="primary">Aplicar filtros</button><p class="form-error" role="alert" id="catalog-refine-error"></p></form></details>`;
+    const brands=[...new Set([...products.map(p=>p.brand),...(brandFilter!=='Todas'?[brandFilter]:[])])].sort();
+    const options=(name:string,values:[string,string][],selected:string,extra='')=>`<select name="${name}" ${extra}>${values.map(([value,label])=>`<option value="${esc(value)}" ${value===selected?'selected':''}>${esc(label)}</option>`).join('')}</select>`;
+    const sort=options('sort',[['default','Selección de STACK'],['price-asc','Menor precio'],['price-desc','Mayor precio'],['name','Nombre']],catalogFilters.sort||'default','form="catalog-refine-form"');
+    return `<div class="catalog-toolbar"><button type="button" class="filter-toggle" data-filter-toggle aria-expanded="${catalogOptionsOpen}" aria-controls="catalog-refine-panel">${icon('sliders-horizontal')}Filtros<span class="filter-count" id="filter-count" hidden></span></button><label class="sort-field"><span>Ordenar por</span>${sort}</label></div>
+    <div class="catalog-refine-panel" id="catalog-refine-panel" ${catalogOptionsOpen?'':'hidden'}><div class="sheet-head"><strong>Filtros</strong><button type="button" class="sheet-close" data-filter-toggle aria-label="Cerrar filtros">${icon('x')}</button></div><form id="catalog-refine-form"><label class="refine-field"><span>Marca</span><select id="brand-filter"><option value="Todas">Todas</option>${brands.map(b=>`<option ${brandFilter===b?'selected':''}>${esc(b)}</option>`).join('')}</select></label><label class="refine-field"><span>Disponibilidad</span><select id="stock-filter"><option value="Todos">Todos los estados</option>${['Stock','Apartado','Vendido'].map(v=>`<option value="${v}" ${stockFilter===v?'selected':''}>${v==='Stock'?'Disponible':v}</option>`).join('')}</select></label><label class="refine-field"><span>Condición</span>${options('condition',[['','Cualquiera'],['A','A · Excelente'],['B','B · Buena'],['C','C · Con desgaste']],catalogFilters.condition||'')}</label><label class="refine-field"><span>Capacidad</span>${options('capacity',[['','Cualquiera'],...capacities.map(c=>[c,c] as [string,string])],catalogFilters.capacity||'')}</label><fieldset class="refine-price"><legend>Precio (MXN)</legend><div><input type="number" name="minimum" min="0" step="1" inputmode="numeric" aria-label="Precio mínimo" value="${esc(catalogFilters.minimum??'')}" placeholder="Mínimo"><span aria-hidden="true">–</span><input type="number" name="maximum" min="0" step="1" inputmode="numeric" aria-label="Precio máximo" value="${esc(catalogFilters.maximum??'')}" placeholder="Máximo"><button class="primary">Aplicar</button></div></fieldset><p class="form-error" role="alert" id="catalog-refine-error"></p></form><div class="sheet-foot"><button type="submit" form="catalog-refine-form" class="primary sheet-apply">Ver equipos</button></div></div>
+    <div class="catalog-chips" id="catalog-chips" aria-label="Filtros activos"></div>`;
   }
+  function renderActiveFilters(){
+    const box=document.getElementById('catalog-chips');if(!box)return;
+    const money=(n:number)=>`$${n.toLocaleString('es-MX')}`;
+    const price=catalogFilters.minimum!=null&&catalogFilters.maximum!=null?`${money(catalogFilters.minimum)} – ${money(catalogFilters.maximum)}`:catalogFilters.minimum!=null?`Desde ${money(catalogFilters.minimum)}`:catalogFilters.maximum!=null?`Hasta ${money(catalogFilters.maximum)}`:'';
+    const refine:[string,string][]=[];
+    if(brandFilter!=='Todas')refine.push(['brand',brandFilter]);
+    if(stockFilter!=='Todos')refine.push(['availability',stockFilter==='Stock'?'Disponible':stockFilter]);
+    if(catalogFilters.condition)refine.push(['condition',`Condición ${catalogFilters.condition}`]);
+    if(catalogFilters.capacity)refine.push(['capacity',catalogFilters.capacity]);
+    if(price)refine.push(['price',price]);
+    const chips:[string,string][]=[...(filter!=='Todos'?[['family',filter] as [string,string]]:[]),...refine,...(searchQuery?[['query',`“${searchQuery}”`] as [string,string]]:[])];
+    box.innerHTML=chips.length?chips.map(([key,label])=>`<button type="button" class="filter-chip" data-chip="${key}" aria-label="Quitar filtro ${esc(label)}">${esc(label)}${icon('x')}</button>`).join('')+`<button type="button" class="chip-clear" data-reset-catalog>Limpiar todo</button>`:'';
+    const apply=document.querySelector('.sheet-apply');if(apply){const n=matchingProducts().length;apply.textContent=`Ver ${n} equipo${n===1?'':'s'}`;}
+    const count=document.getElementById('filter-count');if(count){count.hidden=!refine.length;count.textContent=String(refine.length);}
+    renderIcons();
+  }
+  document.addEventListener('click',event=>{
+    const target=controlTarget(event),toggle=target.closest<HTMLElement>('[data-filter-toggle]');
+    if(toggle){const panel=document.getElementById('catalog-refine-panel');if(panel){panel.hidden=!panel.hidden;document.querySelector('.filter-toggle')?.setAttribute('aria-expanded',String(!panel.hidden));saveCatalogState();}return;}
+    const chip=target.closest<HTMLElement>('[data-chip]');if(!chip)return;
+    const key=chip.dataset.chip;
+    if(key==='family')filter='Todos';else if(key==='brand')brandFilter='Todas';else if(key==='availability')stockFilter='Todos';else if(key==='query')searchQuery='';
+    else if(key==='price')catalogFilters={...catalogFilters,minimum:null,maximum:null};else if(key)catalogFilters={...catalogFilters,[key]:''};
+    syncCatalogControls();updateProducts();
+  },{signal});
   function syncCatalogControls(){
     document.querySelectorAll<HTMLInputElement>('.catalog-search input').forEach(input=>input.value=searchQuery);
     const brand=document.querySelector<HTMLSelectElement>('#brand-filter'),stock=document.querySelector<HTMLSelectElement>('#stock-filter');if(brand)brand.value=brandFilter;if(stock)stock.value=stockFilter;
@@ -1106,7 +1212,7 @@ const StackMVP = (() => {
     error.textContent='';catalogFilters={...catalogFilters,minimum,maximum,capacity:String(values.capacity||''),condition:String(values.condition||''),sort:String(values.sort||'default')};updateProducts();
   }
   function clearCatalogFilters(){filter='Todos';brandFilter='Todas';searchQuery='';stockFilter='Todos';catalogFilters={};syncCatalogControls();const error=document.getElementById('catalog-refine-error');if(error)error.textContent='';updateProducts();}
-  document.addEventListener('submit',event=>{const form=event.target as HTMLFormElement;if(form.id==='catalog-refine-form'){event.preventDefault();applyCatalogRefinements(form);}},{signal});
+  document.addEventListener('submit',event=>{const form=event.target as HTMLFormElement;if(form.id==='catalog-refine-form'){event.preventDefault();applyCatalogRefinements(form);if(matchMedia('(max-width:760px)').matches&&!document.getElementById('catalog-refine-error')?.textContent){const sheet=document.getElementById('catalog-refine-panel');if(sheet){sheet.hidden=true;document.querySelector('.filter-toggle')?.setAttribute('aria-expanded','false');saveCatalogState();}}}},{signal});
   document.addEventListener('change',event=>{const input=controlTarget(event);if(input.closest('#catalog-refine-form')&&['capacity','condition','sort'].includes(input.name))applyCatalogRefinements(input.closest<HTMLFormElement>('form')!);},{signal});
 
   const originalRender=render;
@@ -1136,31 +1242,30 @@ const StackMVP = (() => {
     originalRender(options);
     const footerWhatsApp=query<HTMLAnchorElement>('[data-footer-whatsapp]');
     const footerNumber=String(StackService.config().whatsapp||'').replace(/\D/g,'');
+    const mobileWhatsApp=query<HTMLAnchorElement>('[data-mobile-whatsapp]');if(mobileWhatsApp){mobileWhatsApp.hidden=!/^[0-9]{10,15}$/.test(footerNumber);if(!mobileWhatsApp.hidden)mobileWhatsApp.href=`https://wa.me/${footerNumber}`;}
     if(footerWhatsApp){footerWhatsApp.hidden=!/^[0-9]{10,15}$/.test(footerNumber);if(!footerWhatsApp.hidden){footerWhatsApp.href=`https://wa.me/${footerNumber}`;query('[data-footer-phone]').textContent=footerNumber.startsWith('52')&&footerNumber.length===12?footerNumber.slice(2).replace(/(\d{2})(\d{4})(\d{4})/,'$1 $2 $3'):`+${footerNumber}`;}}
     const actions=query('.hero-actions');
     actions.innerHTML=`<button class="primary" data-sell>Cotizar mi equipo ${icon('arrow-right')}</button><a class="secondary" href="#equipos">Ver catálogo ${icon('arrow-right')}</a>`;
     query('.hero-description').innerHTML='Cotiza tu equipo y agenda tu visita.<br> O encuentra tecnología para tu siguiente historia.';
     query('.hero-note').textContent='Oferta preliminar · Revisión presencial · Trade-In';
-    if(StackService.mode()!=='local'){query('.equipment .section-heading p:not(.eyebrow)').textContent='Compara modelos, capacidad, condición y precio. Consulta disponibilidad en cada ficha.';const statusCopy=query('.catalog-status > span:last-child');if(statusCopy)statusCopy.textContent='Precios en MXN';const guideNote=query('.guide-note');if(guideNote)guideNote.textContent='Clasificación A / B / C';const footnote=query('.condition-footnote');if(footnote)footnote.textContent='La condición estética y la salud de batería se muestran por separado en cada ficha.';query('footer small').textContent='STACK · Compra y venta de tecnología';const inspectionCopy=query('.inspection-copy > p');if(inspectionCopy)inspectionCopy.textContent='Confirma con STACK estos puntos del equipo antes de comprarlo.';}
+    if(StackService.mode()!=='local'){query('.equipment .section-heading p:not(.eyebrow)').textContent='Compara modelos, capacidad, condición y precio. Consulta disponibilidad en cada ficha.';const statusCopy=query('.catalog-status > span:last-child');if(statusCopy)statusCopy.textContent='Precios en MXN';const footnote=query('.condition-footnote');if(footnote)footnote.textContent='La condición estética y la salud de batería se muestran por separado en cada ficha.';query('footer small').textContent='STACK · Compra y venta de tecnología';const inspectionCopy=query('.inspection-copy > p');if(inspectionCopy)inspectionCopy.textContent='Confirma con STACK estos puntos del equipo antes de comprarlo.';}
     const faq=query('.faq > div');
-    faq.innerHTML=storefrontFaq(StackService.config()).map(([h,p])=>`<details><summary>${esc(h)}${icon('plus')}</summary><p>${esc(p)}</p></details>`).join('');
-    const trade=query('.trade-in-copy');trade.querySelector<HTMLElement>('h2')!.innerHTML='El que tienes.<br>A cuenta del que quieres.';trade.querySelector<HTMLElement>('p:not(.eyebrow)')!.textContent='Cotiza tu equipo y elige uno disponible. Conoce la diferencia a pagar o el saldo estimado a tu favor.';
+    const faqItem=([h,p]:[string,string])=>`<details><summary>${esc(h)}${icon('plus')}</summary><p>${esc(p)}</p></details>`,faqRows=storefrontFaq(StackService.config()),faqVisible=4;
+    faq.innerHTML=faqRows.slice(0,faqVisible).map(faqItem).join('')+(faqRows.length>faqVisible?`<div class="faq-extra" id="faq-extra" hidden>${faqRows.slice(faqVisible).map(faqItem).join('')}</div><button type="button" class="faq-toggle" aria-expanded="false" aria-controls="faq-extra" data-faq-more="${faqRows.length-faqVisible}"><span>Ver ${faqRows.length-faqVisible} preguntas más</span>${icon('chevron-down')}</button>`:'');
+    const trade=query('.trade-in-copy');
+    if(!items.some(i=>i.estado==='Stock')){const tradeButton=trade.querySelector<HTMLElement>('[data-trade-in]');if(tradeButton)tradeButton.outerHTML='<p class="trade-in-unavailable" role="status">Por ahora no hay equipos disponibles para Trade-In. Cotiza la venta de tu equipo mientras tanto.</p><button class="secondary" data-sell>Cotizar la venta de mi equipo</button>';}trade.querySelector<HTMLElement>('h2')!.innerHTML='El que tienes.<br>A cuenta del que quieres.';trade.querySelector<HTMLElement>('p:not(.eyebrow)')!.textContent='Cotiza tu equipo y elige uno disponible. Conoce la diferencia a pagar o el saldo estimado a tu favor.';
     query('.trade-in-steps li').innerHTML='<span>1</span>Cotiza tu equipo';query('.trade-in-steps li:last-child').innerHTML='<span>3</span>Entrega el tuyo y recibe el valor';
     const categories=['Todos',...new Set([...products.map(p=>p.category),...(filter!=='Todos'?[filter]:[])])];
-    query('.filters').innerHTML=`${categories.map(f=>`<button data-filter="${esc(f)}" aria-pressed="${f===filter}">${esc(f==='Todos'?'Todos los equipos':f)}</button>`).join('')}<label class="brand-filter">Marca<select id="brand-filter"><option>Todas</option>${[...new Set([...products.map(p=>p.brand),...(brandFilter!=='Todas'?[brandFilter]:[])])].map(b=>`<option ${brandFilter===b?'selected':''}>${esc(b)}</option>`).join('')}</select></label><label class="brand-filter">Disponibilidad<select id="stock-filter"><option value="Todos">Todos los estados</option>${['Stock','Apartado','Vendido'].map(v=>`<option value="${esc(v)}" ${stockFilter===v?'selected':''}>${v==='Stock'?'Disponible':v}</option>`).join('')}</select></label>`;
-    query('.filters').insertAdjacentHTML('afterend',catalogRefinements());syncCatalogControls();
+    query('.filters').innerHTML=`${categories.map(f=>`<button data-filter="${esc(f)}" aria-pressed="${f===filter}">${esc(f==='Todos'?'Todos los equipos':f)}</button>`).join('')}`;
+    query('.filters').insertAdjacentHTML('afterend',catalogRefinements());syncCatalogControls();renderActiveFilters();
     query('.empty').innerHTML='<h3>No encontramos equipos con esta selección.</h3><p>Prueba ampliar el presupuesto o quitar algún filtro.</p><button type="button" class="secondary" data-reset-catalog>Ver todos los equipos</button>';
-    const guide=query('.grade-grid');if(guide)guide.innerHTML=[['A','Excelente','Prácticamente impecable.'],['B','Buena','Funcionamiento completo y señales normales de uso.'],['C','Con desgaste','Funcional, con desgaste estético evidente.']].map(([g,h,p])=>`<article><span class="grade-letter">${g}</span><h3>${h}</h3><p>${p}</p></article>`).join('');
+    const guide=query('.grade-grid');if(guide){guide.innerHTML=[['A','Excelente','Prácticamente impecable.',3],['B','Buena','Funcionamiento completo y señales normales de uso.',2],['C','Con desgaste','Funcional, con desgaste estético evidente.',1]].map(([g,h,p,n])=>`<article class="grade-card grade-${String(g).toLowerCase()}"><div class="grade-head"><span class="grade-letter"><span class="grade-ring" aria-hidden="true"></span>${g}</span><span class="grade-meter" aria-hidden="true">${[1,2,3].map(i=>`<i${i<=Number(n)?' class="on"':''}></i>`).join('')}</span></div><h3>${h}</h3><p>${p}</p></article>`).join('');query('.condition-guide').setAttribute('data-motion-scene','grades');}
     all('.process-grid article').forEach((el,i)=>{const [h,p]=[['Cotiza tu equipo','Modelo, condición y accesorios para una oferta preliminar.'],['Agenda tu visita','Elige horario, lugar y forma de recibir el valor.'],['Confirma en persona','Revisamos el equipo y cerramos la operación.']][i];el.innerHTML=`<div class="process-motion-track"><span class="process-motion-node" aria-hidden="true">${processIllustration(i)}</span>${i<2?'<span class="process-motion-line" aria-hidden="true"><span class="process-motion-flow"></span></span>':''}</div><span class="step-number">0${i+1}</span><h3>${h}</h3><p>${p}</p>`;});
     const process=query('.process');process.setAttribute('data-motion-scene','process');process.classList.add('process-motion');
     process.insertAdjacentHTML('beforeend',`<div class="scene-replay"><button type="button" data-replay-motion aria-label="Volver a ver el recorrido">${icon('rotate-ccw')}Ver recorrido</button></div>`);
     const inspection=query('.inspection-section');
     if(inspection){
       inspection.setAttribute('data-motion-scene','inspection');
-      const media=inspection.querySelector<HTMLElement>('.inspection-editorial')!;
-      const image=media.querySelector('img')!;
-      image.outerHTML=`<div class="inspection-motion-photo">${image.outerHTML}<div class="inspection-motion-tag tag-screen">${icon('scan-line')}Pantalla</div><div class="inspection-motion-tag tag-battery">${icon('battery-charging')}Batería</div><div class="inspection-motion-tag tag-camera">${icon('camera')}Cámaras</div></div>`;
-      media.insertAdjacentHTML('beforeend',`<div class="scene-replay"><button type="button" data-replay-motion aria-label="Volver a ver los puntos de revisión">${icon('rotate-ccw')}Ver revisión</button></div>`);
     }
     const sale=query('.sell-band');sale.setAttribute('data-motion-scene','sale');
     sale.querySelector('.sell-copy > button')!.insertAdjacentHTML('beforebegin',`<div class="sale-motion" role="group" aria-label="Entrega del equipo, revisión y valor acordado">${[['smartphone','Tu equipo'],['clipboard-check','Revisión'],['banknote','Valor acordado']].map(([symbol,label],index)=>`<div class="sale-motion-step">${icon(symbol)}<span>${label}</span></div>${index<2?'<span class="sale-motion-line" aria-hidden="true"></span>':''}`).join('')}</div><p class="sale-motion-note">El monto final se confirma después de revisar tu equipo.</p>`);
@@ -1201,7 +1306,7 @@ const StackMVP = (() => {
     const highlights=facts.filter(([name])=>['Capacidad','RAM','Batería','Condición'].includes(name));
     const rows=facts.filter(([name])=>!highlights.some(([label])=>label===name));
     const availability=item.estado==='Stock'?'Disponible para solicitar una visita':item.estado==='Apartado'?'Apartado; por ahora no admite otra reserva':'Vendido; explora otras opciones disponibles';
-    page.innerHTML=`<div class="product-layout section-wrap"><a href="/#equipos" data-home class="quote-exit">${icon('arrow-left')} Volver al catálogo</a><div class="product-detail-grid"><div><div class="product-gallery"><div class="product-photo-stage"><img id="gallery-main" ${imageAttributes(esc(imgs[0]||imageURL('assets/sin-fotografia.svg')))} alt="${esc(item.modelo)}"></div>${imgs.length?'<button type="button" class="detail-zoom" data-zoom-image>Ampliar fotografía</button>':'<p class="fine-print">Fotografía pendiente. Solicita fotos del equipo a STACK.</p>'}<div class="gallery-thumbs">${imgs.slice(0,5).map((src:string,i:number)=>`<button data-gallery="${esc(src)}" aria-label="Ver fotografía ${i+1}" aria-pressed="${i===0}"><img ${imageAttributes(esc(src))} alt="Vista ${i+1} de ${esc(item.modelo)}"></button>`).join('')}</div></div>${!live?'<p class="fine-print">Fotografías e inventario de muestra. No representan stock real.</p>':''}</div><div class="product-copy"><p class="eyebrow">${esc(item.sku)}</p><h1>${esc(item.modelo)}</h1><strong class="detail-price">${C.money(item.precio_publicacion)} MXN</strong><p class="detail-availability ${item.estado==='Stock'?'is-available':''}">${esc(availability)}</p><dl class="detail-highlights" aria-label="Lo esencial del equipo">${highlights.map(([label,value])=>`<div><dt>${esc(label)}</dt><dd>${esc(value)}</dd></div>`).join('')}</dl><dl class="detail-spec">${rows.map(([label,value])=>`<div><dt>${esc(label)}</dt><dd>${esc(value)}</dd></div>`).join('')}</dl><div class="detail-purchase-actions">${item.estado==='Stock'?`<button class="primary" data-book-product="${esc(item.id)}">Solicitar visita para verlo</button><button class="secondary" data-trade-in="${esc(item.id)}">Dar mi equipo a cuenta</button>`:''}${whatsappButton(item)}</div><p class="fine-print">${item.estado==='Stock'?'La solicitud queda pendiente de confirmación. STACK te contactará para acordar los detalles.':'Puedes consultar otras opciones con STACK por WhatsApp.'}</p></div></div>${item.estado!=='Stock'?alternatives(item):''}</div>`;
+    page.innerHTML=`<div class="product-layout section-wrap"><a href="/#equipos" data-home class="quote-exit">${icon('arrow-left')} Volver al catálogo</a><div class="product-detail-grid"><div><div class="product-gallery"><div class="product-photo-stage"><img id="gallery-main" ${imageAttributes(esc(imgs[0]||imageURL('assets/sin-fotografia.svg')))} alt="${esc(item.modelo)}"></div>${imgs.length?'<button type="button" class="detail-zoom" data-zoom-image>Ampliar fotografía</button>':'<p class="fine-print">Fotografía pendiente. Solicita fotos del equipo a STACK.</p>'}<div class="gallery-thumbs">${imgs.slice(0,5).map((src:string,i:number)=>`<button data-gallery="${esc(src)}" aria-label="Ver fotografía ${i+1}" aria-pressed="${i===0}"><img ${imageAttributes(esc(src))} alt="Vista ${i+1} de ${esc(item.modelo)}"></button>`).join('')}</div></div>${!live?'<p class="fine-print">Fotografías e inventario de muestra. No representan stock real.</p>':''}</div><div class="product-copy"><p class="eyebrow">${esc(item.sku)}</p><h1>${esc(item.modelo)}</h1><strong class="detail-price">${C.money(item.precio_publicacion)} MXN</strong><p class="detail-availability ${item.estado==='Stock'?'is-available':''}">${esc(availability)}</p><dl class="detail-highlights" aria-label="Lo esencial del equipo">${highlights.map(([label,value])=>`<div><dt>${esc(label)}</dt><dd>${esc(value)}</dd></div>`).join('')}</dl><dl class="detail-spec">${rows.map(([label,value])=>`<div><dt>${esc(label)}</dt><dd>${esc(value)}</dd></div>`).join('')}</dl><div class="detail-purchase-actions"><div class="purchase-bar-price"><small>Precio</small><strong>${C.money(item.precio_publicacion)} MXN</strong></div>${item.estado==='Stock'?`<button class="primary" data-book-product="${esc(item.id)}">Solicitar visita para verlo</button><button class="secondary" data-trade-in="${esc(item.id)}">Dar mi equipo a cuenta</button>`:''}${whatsappButton(item)}</div><p class="fine-print">${item.estado==='Stock'?'La solicitud queda pendiente de confirmación. STACK te contactará para acordar los detalles.':'Puedes consultar otras opciones con STACK por WhatsApp.'}</p></div></div>${item.estado!=='Stock'?alternatives(item):''}</div>`;
     renderIcons();const heading=page.querySelector('h1');heading?.setAttribute('tabindex','-1');heading?.focus({preventScroll:true});window.scrollTo({top:0,behavior:'instant'});motionUI.productDetail(page);
     StackAnalytics.track('producto_visto',{producto_id:item.id,sku:item.sku,familia:item.familia,modelo:item.modelo});
   }
@@ -1227,7 +1332,7 @@ const StackMVP = (() => {
   await StackMVP.ready;
   if (signal.aborted) return;
 
-  const navigation = [...document.querySelectorAll<HTMLElement>('.site-header nav a, .site-header nav button')];
+  const navigation = [...document.querySelectorAll<HTMLElement>('.site-header nav a, .site-header nav button, .site-header .header-quote')];
   let navigationFrame: number | undefined;
   function updateNavigation() {
     navigationFrame = undefined;
@@ -1244,6 +1349,8 @@ const StackMVP = (() => {
       });
       if (current) current = `#${current}`;
     }
+    document.querySelector('.site-header')?.classList.toggle('is-scrolled', scrollY > 8);
+    document.body.dataset.view = !byId('quote-page').hidden ? 'quote' : !byId('product-page').hidden ? 'product' : !byId('request-page').hidden ? 'request' : !byId('admin-page').hidden ? 'admin' : !byId('legal-page').hidden ? 'legal' : 'home';
     for (const control of navigation) {
       const destination = control.hasAttribute('data-sell') ? 'quote' : control.getAttribute('href');
       if (destination === current) control.setAttribute('aria-current', kind);

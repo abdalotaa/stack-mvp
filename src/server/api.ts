@@ -1,7 +1,7 @@
 import { reviewQuoteAmount } from '../lib/quote-review.ts';
 import { validateCustomerEquipment, validateCustomerRequest, requestFingerprint, customerRequestView } from '../lib/customer-request.ts';
 import { signRequestAccess, verifyRequestAccess } from './request-access.ts';
-import { availableAppointmentSlots, normalizeQuoteResult } from '../lib/admin-scheduling.ts';
+import { availableAppointmentSlots, availableSlotsByDay, normalizeQuoteResult } from '../lib/admin-scheduling.ts';
 // STACK API rules, called by Next.js. Secrets stay in the server environment.
 import crypto from 'node:crypto';
 import { describeSupabaseError } from './supabase-errors.ts';
@@ -55,6 +55,14 @@ async function availability(fecha: string | null,lugar: string | null,c: Config,
   const old=excludeId?rows.find(r=>r.id===excludeId):null;
   return availableAppointmentSlots(c,rows,fecha,excludeId,Number(old?.duracion_minutos||c.duracion_cita));
 }
+async function availabilityRange(desde: string | null,hasta: string | null,lugar: string | null,c: Config){
+  const valid=(v: string | null)=>!!v&&/^\d{4}-\d{2}-\d{2}$/.test(v);
+  if(!valid(desde)||!valid(hasta)||!lugar||!c.lugares.includes(lugar)||desde!>hasta!)throw new Error('Rango o lugar inválidos.');
+  const start=Date.parse(`${desde}T00:00:00-06:00`),end=Date.parse(`${hasta}T00:00:00-06:00`);
+  if(!Number.isFinite(start)||!Number.isFinite(end)||end-start>93*86400000)throw new Error('El rango máximo es de 93 días.');
+  const rows=await rest(`citas?fecha_hora=gte.${encodeURIComponent(new Date(start-86400000).toISOString())}&fecha_hora=lt.${encodeURIComponent(new Date(end+2*86400000).toISOString())}&select=id,fecha_hora,estado_cita,duracion_minutos`);
+  return availableSlotsByDay(c,rows,desde!,hasta!);
+}
 function validateConfig(c: DataRecord){
   if(c.ga4_id&&!/^G-[A-Z0-9]+$/.test(c.ga4_id))throw new Error('ID de Google Analytics inválido.');
   if(!/^\d{10,15}$/.test(c.whatsapp)||!Object.keys(c.familias||{}).length||Object.values(c.familias as Record<string,DataRecord>).some(v=>!Array.isArray(v.marcas)||!Array.isArray(v.modelos))||!Array.isArray(c.lugares)||!c.lugares.length||!Array.isArray(c.horarios)||c.horarios.some(h=>!/^([01]\d|2[0-3]):[0-5]\d$/.test(h))||!Array.isArray(c.dias_abiertos)||c.dias_abiertos.some(d=>!Number.isInteger(d)||d<0||d>6))throw new Error('Configuración inválida.');
@@ -73,6 +81,7 @@ async function api(req: IncomingMessage,u: URL){
     const result=await r.json();if(!r.ok||!ADMIN_IDS.includes(result.user?.id))throw Object.assign(new Error('Revisa tus credenciales y autorización.'),{status:401});return {access_token:result.access_token};
   }
   if(route==='inventario'&&method==='GET')return fetchPublicCatalog();
+  if(route==='disponibilidad'&&method==='GET'&&u.searchParams.get('desde'))return availabilityRange(u.searchParams.get('desde'),u.searchParams.get('hasta'),u.searchParams.get('lugar'),await config());
   if(route==='disponibilidad'&&method==='GET')return availability(u.searchParams.get('fecha'),u.searchParams.get('lugar'),await config());
   if(route==='estimacion'&&method==='POST'){
     const b=await body(req),c=await config();validateCustomerEquipment(b.equipo,c);
