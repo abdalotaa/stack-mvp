@@ -17,8 +17,8 @@ export default function StorefrontShell({ children }: { children?: ReactNode }) 
   </aside>
   <header className="site-header">
     <a className="logo" href="#" aria-label="STACK inicio">STACK<span>TECNOLOGÍA PREMIUM</span></a>
-    <nav aria-label="Principal"><a href="#equipos">Ver catálogo</a><button data-sell>Cotizar mi equipo</button><a href="#trade-in">Trade In</a><a href="#proceso">Cómo funciona</a></nav>
-    <div className="header-tools"><button className="icon-button" id="search-toggle" title="Buscar equipos" aria-label="Buscar equipos"><i data-lucide="search"></i></button><button className="header-quote" data-sell>Cotizar mi equipo</button><button className="icon-button mobile-menu" id="menu-toggle" title="Abrir menú" aria-label="Abrir menú" aria-expanded={false}><i data-lucide="menu"></i></button></div>
+    <nav aria-label="Principal"><a href="#equipos">Comprar un equipo</a><button data-sell>Vender mi equipo</button><a href="#trade-in">Trade In</a><a href="#proceso">Cómo funciona</a></nav>
+    <div className="header-tools"><button className="icon-button" id="search-toggle" title="Buscar equipos" aria-label="Buscar equipos"><i data-lucide="search"></i></button><button className="header-quote" data-sell>Vender mi equipo</button><button className="icon-button mobile-menu" id="menu-toggle" title="Abrir menú" aria-label="Abrir menú" aria-expanded={false}><i data-lucide="menu"></i></button></div>
   </header>
   <main id="page">{children}</main>
   <main id="quote-page" hidden={true}></main>
@@ -30,14 +30,14 @@ export default function StorefrontShell({ children }: { children?: ReactNode }) 
     <div className="footer-inner">
       <div className="footer-main">
         <div className="footer-brand"><a className="footer-logo" href="#" aria-label="STACK inicio">STACK<span>TECNOLOGÍA PREMIUM</span></a><p>Buenas historias.<br/>Mejores equipos.</p></div>
-        <nav className="footer-nav" aria-label="Explorar STACK"><h3>Explora STACK</h3><a href="#equipos">Ver catálogo</a><button data-sell>Cotizar mi equipo</button><a href="#trade-in">Trade-In</a><a href="#proceso">Cómo funciona</a></nav>
+        <nav className="footer-nav" aria-label="Explorar STACK"><h3>Explora STACK</h3><a href="#equipos">Comprar un equipo</a><button data-sell>Vender mi equipo</button><a href="#trade-in">Trade-In</a><a href="#proceso">Cómo funciona</a></nav>
         <div className="footer-contact"><h3>Hablemos</h3><a className="footer-whatsapp" data-footer-whatsapp href="https://wa.me/525646746029" target="_blank" rel="noopener noreferrer"><span>WhatsApp<span className="footer-phone" data-footer-phone>56 4674 6029</span></span><i data-lucide="arrow-up-right"></i></a><a className="footer-social" href="https://www.facebook.com/p/STACK-Tecnolog%C3%ADa-premium-61588497751779/" target="_blank" rel="noopener noreferrer" aria-label="STACK en Facebook"><i data-lucide="facebook"></i><span>Encuéntranos en Facebook</span><i data-lucide="arrow-up-right"></i></a></div>
       </div>
       <div className="footer-bottom"><small>Concepto visual · Inventario, precios y condiciones de ejemplo.</small><a href="#privacidad">Privacidad y condiciones<i data-lucide="arrow-up-right"></i></a></div>
       <div className="footer-wordmark" aria-hidden="true">STACK<span className="footer-wordmark-dot"></span></div>
     </div>
   </footer>
-  <nav className="mobile-bar" aria-label="Acciones rápidas"><button className="primary" data-sell>Cotizar mi equipo</button><a className="mobile-bar-whatsapp" data-mobile-whatsapp href="https://wa.me/525646746029" target="_blank" rel="noopener noreferrer"><i data-lucide="message-circle"></i><span>WhatsApp</span></a></nav>
+  <nav className="mobile-bar" aria-label="Acciones rápidas"><button className="primary" data-sell>Vender mi equipo</button><a className="mobile-bar-whatsapp" data-mobile-whatsapp href="https://wa.me/525646746029" target="_blank" rel="noopener noreferrer"><i data-lucide="message-circle"></i><span>WhatsApp</span></a></nav>
   <dialog id="modal"><button className="icon-button close" aria-label="Cerrar"><i data-lucide="x"></i></button><div id="modal-content"></div></dialog>
 
 

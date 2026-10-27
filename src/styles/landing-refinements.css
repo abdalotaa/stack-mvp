@@ -42,7 +42,7 @@ body[data-theme=premium] .site-header nav button { display:inline-flex; align-it
 .site-header .logo,.footer-logo { min-height:44px; display:inline-flex; flex-direction:column; justify-content:center; }
 #page .filters button { min-width:44px; min-height:44px; padding-inline:10px; }
 #page .catalog-status button,#page .section-heading>a,
-#page .inspection-copy>a,#page .product-bottom>a,
+#page .inspection-copy>a,:is(#page,.detail-recommendations) .product-bottom>a,
 .scene-replay button,.trade-motion-caption button { min-height:44px; display:inline-flex; align-items:center; font-size:13px; }
 #page .faq > div { display:grid; gap:12px; align-content:start; }
 #page .faq details { padding:0; border:1px solid var(--line); border-radius:12px; background:#fff; transition:background-color 450ms var(--ease-out), border-color 450ms var(--ease-out); }
@@ -59,14 +59,14 @@ body[data-theme=premium] .site-header nav button { display:inline-flex; align-it
 @media(prefers-reduced-motion:reduce) {
   #page .faq details, #page .faq summary > svg { transition:none; }
 }
-#page .family-strip small,#page .product-tag,#page .spec,#page .product-condition,
+#page .family-strip small,:is(#page,.detail-recommendations) .product-tag,:is(#page,.detail-recommendations) .spec,:is(#page,.detail-recommendations) .product-condition,
 #page .condition-footnote,#page .grade-grid small,#page .catalog-status,
 #page .hero-note,#page .inspection-editorial>span,#page .trade-in-copy>small,
 .trade-motion-caption,.trade-motion-value,.sale-motion-step,
 .sell-copy p.sale-motion-note,.inspection-motion-tag { font-size:13px; line-height:1.6; }
-#page .product-badge { font-size:12px; }
-#page .product-bottom { flex-wrap:wrap; gap:6px 12px; }
-#page .product-bottom>a { white-space:nowrap; }
+:is(#page,.detail-recommendations) .product-badge { font-size:12px; }
+:is(#page,.detail-recommendations) .product-bottom { flex-wrap:wrap; gap:6px 12px; }
+:is(#page,.detail-recommendations) .product-bottom>a { white-space:nowrap; }
 .footer-nav { gap:4px; }
 .footer-nav a,.footer-nav button,.footer-bottom>a { display:inline-flex; align-items:center; min-height:44px; font-size:14px; }
 .footer-social { min-height:44px; font-size:13px; }
@@ -77,8 +77,8 @@ footer.site-footer .footer-bottom small { font-size:12px; }
   body[data-theme=premium] .site-header { padding-inline:20px; }
   body[data-theme=premium] .header-quote { display:none; }
   body[data-theme=premium] .site-header.menu-open nav { display:grid; grid-template-columns:1fr 1fr; gap:4px 16px; padding:12px 20px; font-size:14px; }
-  #page .product-condition { font-size:12px; }
-  #page .product-tag { font-size:12px; min-height:0; }
+  :is(#page,.detail-recommendations) .product-condition { font-size:12px; }
+  :is(#page,.detail-recommendations) .product-tag { font-size:12px; min-height:0; }
   #page .family-strip small { font-size:12px; }
   #page .family-strip strong { font-size:15px; }
   #page .family-strip>a { align-items:center; }
@@ -98,12 +98,12 @@ footer.site-footer .footer-bottom small { font-size:12px; }
 .storefront-loading.is-ready { opacity: 0; visibility: hidden; pointer-events: none; transition: opacity 280ms ease, visibility 0s linear 280ms; }
 
 /* A short reading order: model, two specifications, condition and price. */
-#page .product-tag { font-size:12px; line-height: 1.4; margin-top: 18px; color: var(--muted); }
-#page .product-title h3 { font-size: 18px; line-height: 1.35; }
-#page .product .spec { margin-top: 8px; line-height: 1.5; }
-#page .product-condition { margin-top: 10px; font-size: 12px; }
-#page .product-bottom { margin-top: 16px; padding-top: 14px; align-items: center; }
-#page .product-bottom > strong { font-size: 22px; line-height: 1.2; letter-spacing: -.03em; }
+:is(#page,.detail-recommendations) .product-tag { font-size:12px; line-height: 1.4; margin-top: 18px; color: var(--muted); }
+:is(#page,.detail-recommendations) .product-title h3 { font-size: 18px; line-height: 1.35; }
+:is(#page,.detail-recommendations) .product .spec { margin-top: 8px; line-height: 1.5; }
+:is(#page,.detail-recommendations) .product-condition { margin-top: 10px; font-size: 12px; }
+:is(#page,.detail-recommendations) .product-bottom { margin-top: 16px; padding-top: 14px; align-items: center; }
+:is(#page,.detail-recommendations) .product-bottom > strong { font-size: 22px; line-height: 1.2; letter-spacing: -.03em; }
 
 .detail-highlights { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 24px; padding: 22px 0; margin: 24px 0; border-block: 1px solid var(--line); }
 .detail-highlights dt { font-size:12px; line-height: 1.5; color: var(--muted); margin-bottom: 5px; }
@@ -115,8 +115,8 @@ footer.site-footer .footer-bottom small { font-size:12px; }
 @media(max-width:760px) {
   #page > .section-wrap { padding-block: 48px; }
   #page .section-heading { gap: 16px; margin-bottom: 24px; }
-  #page .product-title h3 { font-size: 16px; }
-  #page .product-bottom > strong { font-size: 19px; }
+  :is(#page,.detail-recommendations) .product-title h3 { font-size: 16px; }
+  :is(#page,.detail-recommendations) .product-bottom > strong { font-size: 19px; }
   .detail-highlights { gap: 16px 20px; padding-block: 18px; }
   .detail-highlights dd { font-size: 16px; }
 }
@@ -135,7 +135,7 @@ footer.site-footer .footer-bottom small { font-size:12px; }
 #catalog-refine-form input,#catalog-refine-form select{width:100%;min-width:0;min-height:46px;font:inherit;font-size:14px;border:1px solid #cbd3df;border-radius:8px;background:white;padding:10px 12px;color:#202936}
 #catalog-refine-form .primary{min-height:46px}#catalog-refine-error{grid-column:1/-1;margin:0;font-size:13px}#catalog-refine-error:empty{display:none}
 #page .filters{gap:12px 20px;align-items:center}#page .brand-filter{display:grid;gap:5px;min-width:140px;font-size:12px}#page .brand-filter select{max-width:100%;min-height:44px;font-size:14px}
-#page .product-badge{display:inline-flex;align-items:center;max-width:calc(100% - 24px);font-size:12px;line-height:1.4;padding:6px 10px;background:#fff;border:1px solid #e1e5eb;border-radius:20px;color:#24364b}
+:is(#page,.detail-recommendations) .product-badge{display:inline-flex;align-items:center;max-width:calc(100% - 24px);font-size:12px;line-height:1.4;padding:6px 10px;background:#fff;border:1px solid #e1e5eb;border-radius:20px;color:#24364b}
 #page .empty{padding:36px 22px;background:#f7f9fc;border:1px solid #e0e6ee;border-radius:12px;text-align:center}#page .empty h3{font-size:20px;margin:0 0 12px}#page .empty p{font-size:14px;margin-bottom:18px}
 .detail-availability{display:inline-block;margin:18px 0 0;padding:8px 12px;border-radius:8px;background:#fff4e2;color:#765620;font-size:14px;line-height:1.5}.detail-availability.is-available{background:#eaf7f0;color:#216447}
 .product-detail-grid>div{min-width:0}.gallery-thumbs{max-width:100%;overflow-x:auto}.detail-zoom{display:inline-flex;align-items:center;min-height:44px;font-size:14px;text-decoration:underline;color:#3159bc;margin:8px 0}
@@ -237,7 +237,7 @@ body:not(.dashboard-mode) :is(.sort-field select, #catalog-refine-form select, #
   .site-header .header-quote:active, .site-header .icon-button:active { transform: none; }
 }
 
-/* One path per action: on wide screens the header CTA is "Cotizar mi equipo", so the menu entry only lives in the mobile menu. */
+/* One path per action: on wide screens the header CTA is "Vender mi equipo", so the menu entry only lives in the mobile menu. */
 @media (min-width: 761px) { .site-header nav > [data-sell] { display: none; } }
 .site-header .header-quote[aria-current] { box-shadow: 0 0 0 3px #1452ec33; }
 

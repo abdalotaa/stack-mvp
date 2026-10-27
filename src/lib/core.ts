@@ -1,4 +1,6 @@
 // Shared, typed business rules used by the browser and the server API.
+import type { RecommendationSettings } from './inventory-recommendations.ts';
+
 type Numeric = number | string | null | undefined;
 export interface Equipment {
   familia: string; marca: string; modelo: string; capacidad: string; clasificacion: string;
@@ -34,6 +36,7 @@ export interface Sale { precio_final_venta: Numeric; costo: Numeric; fecha_venta
   };
   const accesorios = ['Solo equipo', 'Equipo + cargador', 'Equipo + caja', 'Equipo + caja + cargador', 'Full set'];
   const defaults = {
+    recomendaciones: {} as Record<string, RecommendationSettings>,
     whatsapp: '525646746029', direccion: '', garantia: '', privacidad: '', version_privacidad: 'pendiente', legal_aprobado: false, ga4_id: '',
     bonificacion_trade_in: 7, ajuste_plaza: 100, diferencia_cex: 1, margen_minimo: 0, capital_maximo: 0,
     duracion_cita: 30, horarios: ['10:00','10:30','11:00','11:30','12:00','12:30','13:00','13:30','16:00','16:30','17:00','17:30'],
@@ -45,17 +48,17 @@ export interface Sale { precio_final_venta: Numeric; costo: Numeric; fecha_venta
   const escape = (value: unknown) => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c] ?? c));
   const slug = (value: unknown) => String(value).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
   const normal = (value: unknown) => String(value ?? '').trim().toLowerCase();
-  function eligibilidad(equipo: Equipment, config: Config) {
+  function eligibilidad(equipo: Equipment, config: Config, pendientes = false) {
     const r: Partial<Config["reglas"][string]> = config.reglas[equipo.familia] || {};
-    if (r.funcional && equipo.funcional !== 'Sí') return 'El equipo debe ser funcional.';
-    if (r.sin_bloqueo && equipo.bloqueo !== 'No') return 'No aceptamos equipos con bloqueos.';
-    if (r.sin_pantalla_rota && equipo.pantalla_rota !== 'No') return 'No aceptamos equipos con pantalla rota.';
-    if (r.sin_piezas_cambiadas && equipo.piezas_cambiadas !== 'No') return 'No aceptamos equipos con piezas cambiadas.';
-    if (r.bateria_minima && (!Number.isFinite(Number(equipo.bateria)) || Number(equipo.bateria) < r.bateria_minima)) return `La batería debe ser de al menos ${r.bateria_minima}%.`;
+    if (r.funcional && (!pendientes || equipo.funcional != null) && equipo.funcional !== 'Sí') return 'El equipo debe ser funcional.';
+    if (r.sin_bloqueo && (!pendientes || equipo.bloqueo != null) && equipo.bloqueo !== 'No') return 'No aceptamos equipos con bloqueos.';
+    if (r.sin_pantalla_rota && (!pendientes || equipo.pantalla_rota != null) && equipo.pantalla_rota !== 'No') return 'No aceptamos equipos con pantalla rota.';
+    if (r.sin_piezas_cambiadas && (!pendientes || equipo.piezas_cambiadas != null) && equipo.piezas_cambiadas !== 'No') return 'No aceptamos equipos con piezas cambiadas.';
+    if (r.bateria_minima && (!pendientes || equipo.bateria != null) && (!Number.isFinite(Number(equipo.bateria)) || Number(equipo.bateria) < r.bateria_minima)) return `La batería debe ser de al menos ${r.bateria_minima}%.`;
     return '';
   }
-  function oferta(equipo: Equipment, referencias: Reference[], config: Config): Offer {
-    const error = eligibilidad(equipo, config);
+  function oferta(equipo: Equipment, referencias: Reference[], config: Config, preliminar = false): Offer {
+    const error = eligibilidad(equipo, config, preliminar);
     if (error) return { error };
     const referencia = referencias.find(r => normal(r.marca) === normal(equipo.marca) && normal(r.modelo) === normal(equipo.modelo) && normal(r.capacidad) === normal(equipo.capacidad) && r.clasificacion === equipo.clasificacion);
     if (!referencia || !(Number(referencia.precio_referencia) > 0)) return { error: 'Este modelo todavía no tiene una referencia válida. Podemos revisarlo por WhatsApp.', sin_precio: true };

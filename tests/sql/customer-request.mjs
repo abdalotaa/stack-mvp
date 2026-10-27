@@ -10,6 +10,7 @@ try{
     grant usage on schema public,auth to anon,authenticated,service_role;`);
   await db.exec(fs.readFileSync(new URL('../../supabase/STACK_ACTIVAR_SUPABASE.sql',import.meta.url),'utf8'));
   const migration=fs.readFileSync(new URL('../../supabase/migrations/20261026010000_solicitud_completa_cliente.sql',import.meta.url),'utf8');await db.exec(migration);await db.exec(migration);
+  const simplified=fs.readFileSync(new URL('../../supabase/migrations/20261026020000_formulario_equipo_simplificado.sql',import.meta.url),'utf8');await db.exec(simplified);await db.exec(simplified);
   await db.exec(`update public.configuracion_stack set valor=valor||'{"legal_aprobado":true,"version_privacidad":"prueba","privacidad":"Aviso aprobado de prueba"}'::jsonb where clave='principal'`);
   const item=(await db.query("insert into public.inventario(marca,familia,modelo,precio_publicacion,estado) values('Apple','iPhone','QA solicitud',9000,'Stock') returning id")).rows[0];
   const quote={cliente_nombre:'QA solicitud completa',cliente_whatsapp:'5500000000',equipo_marca:'Apple',equipo_familia:'iPhone',equipo_modelo:'iPhone 15',clasificacion_declarada:'B',
@@ -31,6 +32,12 @@ try{
   assert.equal(trade.preferencia_recepcion_valor,'Trade-In');assert.equal((await db.query('select estado from public.inventario where id=$1',[item.id])).rows[0].estado,'Stock');
   const purchase=await submit({...payload,solicitud_publica_id:crypto.randomUUID(),fecha_hora:'2030-10-15T12:00:00-06:00',tipo:'Compra',inventario_id:item.id,cliente_nombre:'QA compra',cliente_whatsapp:'5500000000',preferencia_recepcion_valor:null},null);
   assert.equal(purchase.cotizacion_id,null);assert.equal((await db.query('select estado from public.inventario where id=$1',[item.id])).rows[0].estado,'Apartado');
+  const minimal={...quote,especificaciones_declaradas:{familia:'iPhone',marca:'Apple',modelo:'iPhone 15',capacidad:'128 GB',clasificacion:'B'},accesorios_declarados:null};
+  const simple=await submit({...payload,solicitud_publica_id:crypto.randomUUID(),fecha_hora:'2030-10-15T12:30:00-06:00'},minimal);assert.equal(simple.estado_cita,'Pendiente de confirmación');
+  const confirmed=(await db.query('select public.guardar_cita_admin_stack($1::jsonb) as result',[JSON.stringify({id:simple.id,estado_cita:'Agendada'})])).rows[0].result;assert.equal(confirmed.estado_cita,'Agendada');
+  const savedQuote=(await db.query('select especificaciones_declaradas from public.cotizaciones_leads where id=$1',[simple.cotizacion_id])).rows[0];assert.equal(savedQuote.especificaciones_declaradas.bateria,undefined);
+  await db.query('select public.guardar_revision_cotizacion_stack($1,$2::jsonb)',[simple.cotizacion_id,JSON.stringify({resultado_operacion:'Pendiente',revision_equipo:{bateria:90,funcional:'Sí'}})]);
+  const reviewed=(await db.query('select especificaciones_declaradas from public.cotizaciones_leads where id=$1',[simple.cotizacion_id])).rows[0];assert.equal(reviewed.especificaciones_declaradas._revision_presencial.bateria,90);assert.equal(reviewed.especificaciones_declaradas.bateria,undefined);
   for(const role of ['anon','authenticated']){await db.exec('set role '+role);await assert.rejects(submit(payload),/permission denied/);await db.exec('reset role');}
   console.log('SQL cliente verificado: envío completo, reversión sin registros huérfanos, reintentos sin duplicar, oferta actualizada, compra, Trade-In y permisos.');
 }catch(error){console.error('SQL cliente falló:',error.message,error.where||'');process.exitCode=1;}finally{await db.close();}

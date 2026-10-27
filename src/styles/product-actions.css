@@ -1,0 +1,28 @@
+.detail-price-row { position:relative; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:16px; margin:22px 0 16px; }
+.detail-price-row .detail-price { margin:0; }
+.product-share { position:static; }
+.share-toggle { display:inline-flex; align-items:center; justify-content:center; gap:10px; min-height:44px; padding:10px 20px; border:1px solid var(--ink); border-radius:999px; font-size:14px; font-weight:600; background:transparent; }
+.share-toggle:hover,.share-toggle[aria-expanded=true] { background:var(--surface); }
+.share-toggle svg { width:19px; height:19px; }
+.share-options { position:absolute; top:calc(100% + 8px); right:0; z-index:40; width:250px; max-width:calc(100vw - 48px); padding:10px; border:1px solid var(--line); border-radius:14px; background:#fff; box-shadow:0 12px 32px #1522391a; }
+.share-options[hidden] { display:none; }
+.share-options>p:first-child { padding:8px 10px; font-size:12px; color:var(--muted); }
+.share-options>a,.share-options>button { display:flex; align-items:center; gap:12px; width:100%; min-height:44px; padding:10px; text-align:left; border-radius:8px; font-size:14px; }
+.share-options>a:hover,.share-options>button:hover { background:var(--surface); }
+.share-status:not(:empty) { padding:10px; font-size:12px; line-height:1.5; color:var(--ink); }
+.share-link { width:100%; padding:10px; border:1px solid var(--line); border-radius:6px; font-size:13px; }
+.detail-recommendations { margin-top:44px; padding-top:30px; border-top:1px solid var(--line); }
+.detail-recommendations>h2 { font-size:24px; }
+.detail-recommendations>p { font-size:14px; color:var(--muted); margin:12px 0 24px; }
+.detail-recommendations .product { min-width:0; }
+.trade-purchase-alternative { padding:22px; margin:22px 0; border:1px solid var(--line); border-radius:12px; background:var(--surface); }
+.trade-purchase-alternative h2 { font-size:18px; line-height:1.4; }
+.trade-purchase-alternative p { margin:10px 0 16px; font-size:14px; }
+.trade-purchase-alternative small { display:block; margin-top:12px; font-size:12px; color:var(--muted); line-height:1.6; }
+@media(max-width:760px) {
+  .detail-recommendations>h2 { font-size:22px; }
+  .detail-recommendations .product-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:28px 14px; }
+  .share-options { right:0; }
+  .trade-purchase-alternative { padding:18px; }
+  .trade-purchase-alternative .secondary { width:100%; }
+}

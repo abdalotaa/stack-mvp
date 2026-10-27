@@ -11,7 +11,7 @@ export function bookLocalAppointment(db: LocalDatabase, body: DataRecord, now = 
     if (!q) throw new Error('No encontramos la cotización.');
     if (db.citas.some(c => c.cotizacion_id === q.id && !inactiveAppointmentStatuses.includes(c.estado_cita))) throw new Error('La cotización ya tiene una cita. Edita o reprograma la existente.');
     if (!q || q.estado_cotizacion !== 'Pendiente' || Date.parse(q.vigencia_hasta) <= now) throw new Error('La cotización venció o ya no está disponible. Vuelve a cotizar.');
-    const eligibility = C.eligibilidad(equipmentData({...q.especificaciones_declaradas, familia:q.equipo_familia}), db.config);
+    const eligibility = C.eligibilidad(equipmentData({...q.especificaciones_declaradas, familia:q.equipo_familia}), db.config,true);
     if (eligibility) throw new Error(eligibility);
     if (!['Efectivo', 'Transferencia', 'Trade-In'].includes(body.preferencia_recepcion_valor)) throw new Error('Selecciona forma de pago.');
     if (body.preferencia_recepcion_valor === 'Trade-In' && !body.inventario_id) throw new Error('Selecciona el equipo que te interesa.');

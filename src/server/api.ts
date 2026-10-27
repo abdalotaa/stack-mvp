@@ -1,4 +1,5 @@
-import { reviewQuoteAmount } from '../lib/quote-review.ts';
+import { recommendedProducts, validateRecommendations } from '../lib/inventory-recommendations.ts';
+import { reviewQuoteAmount, physicalReview } from '../lib/quote-review.ts';
 import { validateCustomerEquipment, validateCustomerRequest, requestFingerprint, customerRequestView } from '../lib/customer-request.ts';
 import { signRequestAccess, verifyRequestAccess } from './request-access.ts';
 import { availableAppointmentSlots, availableSlotsByDay, normalizeQuoteResult } from '../lib/admin-scheduling.ts';
@@ -80,12 +81,17 @@ async function api(req: IncomingMessage,u: URL){
     const b=await body(req);const r=await fetch(`${URL_BASE}/auth/v1/token?grant_type=password`,{method:'POST',headers:{apikey:PUBLIC_KEY,'Content-Type':'application/json'},body:JSON.stringify(pick(b,['email','password'])),signal:AbortSignal.timeout(10000)});
     const result=await r.json();if(!r.ok||!ADMIN_IDS.includes(result.user?.id))throw Object.assign(new Error('Revisa tus credenciales y autorización.'),{status:401});return {access_token:result.access_token};
   }
-  if(route==='inventario'&&method==='GET')return fetchPublicCatalog();
+  if(route==='inventario'&&method==='GET'){
+    const rows=await fetchPublicCatalog(),settings=(await config()).recomendaciones;
+    const ages=Object.values(settings).some(v=>v.mode==='promotion')?await rest('inventario?visible_catalogo=eq.true&select=id,fecha_compra'):[];
+    const candidates=rows.map(i=>({...i,fecha_compra:ages.find(a=>a.id===i.id)?.fecha_compra}));
+    return rows.map(i=>({...i,recomendaciones_ids:recommendedProducts(candidates,i,settings[i.id]).map(p=>p.id)}));
+  }
   if(route==='disponibilidad'&&method==='GET'&&u.searchParams.get('desde'))return availabilityRange(u.searchParams.get('desde'),u.searchParams.get('hasta'),u.searchParams.get('lugar'),await config());
   if(route==='disponibilidad'&&method==='GET')return availability(u.searchParams.get('fecha'),u.searchParams.get('lugar'),await config());
   if(route==='estimacion'&&method==='POST'){
     const b=await body(req),c=await config();validateCustomerEquipment(b.equipo,c);
-    const result=C.oferta(equipmentData(b.equipo),await rest('precios_referencia?select=*') as Reference[],c);
+    const result=C.oferta(equipmentData(b.equipo),await rest('precios_referencia?select=*') as Reference[],c,true);
     return {...result,monto_oferta_preliminar:result.monto??null};
   }
   if(route==='solicitudes'&&method==='POST'){
@@ -96,7 +102,7 @@ async function api(req: IncomingMessage,u: URL){
     const fingerprint=crypto.createHash('sha256').update(requestFingerprint({...b,equipo:eq})).digest('hex');
     let quote=null;
     if(!purchase){
-      const result=C.oferta(equipmentData(eq),await rest('precios_referencia?select=*') as Reference[],c);
+      const result=C.oferta(equipmentData(eq),await rest('precios_referencia?select=*') as Reference[],c,true);
       if(b.monto_visto!=null&&(typeof b.monto_visto!=='number'||!Number.isFinite(b.monto_visto)))throw new Error('Estimado inválido.');
       quote={cliente_nombre:b.contact.nombre.trim(),cliente_whatsapp:b.contact.whatsapp,equipo_marca:eq.marca,equipo_familia:eq.familia,equipo_modelo:eq.modelo,
         clasificacion_declarada:eq.clasificacion,especificaciones_declaradas:eq,accesorios_declarados:eq.accesorios,monto_oferta_preliminar:result.monto??null,
@@ -166,6 +172,14 @@ async function api(req: IncomingMessage,u: URL){
     if(route==='admin/disponibilidad'&&method==='GET')return availability(u.searchParams.get('fecha'),u.searchParams.get('lugar'),await config(),u.searchParams.get('excluir')?id(u.searchParams.get('excluir')!):undefined);
     if(route==='admin'&&method==='GET'){const names=['inventario','precios_referencia','cotizaciones_leads','citas','eventos_analitica'];const values=await Promise.all(names.map(n=>rest(`${n}?select=*&limit=3000`)));return {...Object.fromEntries(names.map((n,i)=>[n,values[i]])),config:await config()};}
     if(method!=='POST')throw new Error('Método no permitido.');const b=await body(req),table=route.split('/')[1];
+    if(table==='recomendaciones'){
+      const productId=id(b.id),settings=validateRecommendations(b.settings);
+      if(settings.productIds.includes(productId))throw new Error('Un equipo no puede recomendarse a sí mismo.');
+      const current=await config();current.recomendaciones={...current.recomendaciones,[productId]:settings};
+      const rows=await rest('configuracion_stack?clave=eq.principal',{valor:current},'PATCH');
+      if(!rows.length)throw new Error('No encontramos la configuración de STACK.');
+      return settings;
+    }
     if(table==='eliminar-inventario'){
       if(typeof b.eliminar_vinculados!=='boolean'||!b.esperado||!Number.isInteger(b.esperado.cotizaciones)||b.esperado.cotizaciones<0||!Number.isInteger(b.esperado.citas)||b.esperado.citas<0)throw new Error('Confirmación de eliminación inválida.');
       return rest<DataRecord>('rpc/eliminar_inventario_admin_stack',{p_id:id(b.id),p_vinculados:b.eliminar_vinculados,p_cotizaciones:b.esperado.cotizaciones,p_citas:b.esperado.citas},'POST');
@@ -228,6 +242,7 @@ async function api(req: IncomingMessage,u: URL){
         if(typeof b.motivo_cierre!=='string'||!b.motivo_cierre.trim()||b.motivo_cierre.trim().length>500)throw new Error('Escribe un motivo de cierre de hasta 500 caracteres.');
         return rest<DataRecord>('rpc/cerrar_cotizacion_admin_stack',{p_id:b.id,p_datos:pick(b,['motivo_cierre','decision_apartado'])},'POST');
       }
+      const inspected=physicalReview(b);if(Object.keys(inspected).length)clean.revision_equipo=inspected;
       if(clean.clasificacion_validada&&!['A','B','C'].includes(clean.clasificacion_validada))throw new Error('Condición validada inválida.');
       if(!['Aceptado','Compra no concretada'].includes(clean.resultado_operacion))clean.monto_oferta_final=reviewQuoteAmount(q,clean,await rest('precios_referencia?select=*'),await config());
       if(clean.resultado_operacion && !['Pendiente','Aceptado','Compra concretada','Compra no concretada'].includes(clean.resultado_operacion))throw new Error('Resultado inválido.');

@@ -65,8 +65,8 @@ export default function NotFound() {
       </article>
 
       <div className="nf-actions">
-        <a className="primary" href="/#equipos">Ver catálogo</a>
-        <a className="secondary" href="/#cotizar/1">Cotizar mi equipo</a>
+        <a className="primary" href="/#equipos">Comprar un equipo</a>
+        <a className="secondary" href="/#cotizar/1">Vender mi equipo</a>
       </div>
       <a className="nf-home" href="/">Ir al inicio</a>
     </main>

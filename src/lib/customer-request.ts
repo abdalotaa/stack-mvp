@@ -6,15 +6,16 @@ import { equipmentData, type DataRecord, type LocalDatabase } from '../types/run
 export function validateCustomerEquipment(eq: DataRecord, config: Config) {
   const family=config.familias[eq?.familia];
   if(!family)throw new Error('Selecciona el tipo de equipo.');
-  for(const name of ['marca','modelo','capacidad','clasificacion','accesorios','funcional','bloqueo','pantalla_rota',...(config.reglas[eq.familia]?.sin_piezas_cambiadas?['piezas_cambiadas']:[]),...(family.ram?['ram']:[]),...(family.procesador?['procesador']:[])]) {
-    if(typeof eq[name]!=='string'||!eq[name].trim()||eq[name].length>100)throw new Error('Completa todos los datos del equipo y su condición.');
+  for(const name of ['marca','modelo','capacidad','clasificacion',...(family.ram?['ram']:[]),...(family.procesador?['procesador']:[])]) {
+    if(typeof eq[name]!=='string'||!eq[name].trim()||eq[name].length>100)throw new Error('Completa los datos del equipo y selecciona su condición A, B o C.');
   }
-  if(!family.marcas.includes(eq.marca)||!['A','B','C'].includes(eq.clasificacion)||!(config.accesorios[eq.familia]||['Solo equipo']).includes(eq.accesorios))throw new Error('Revisa la marca, condición y accesorios seleccionados.');
-  for(const name of ['funcional','bloqueo','pantalla_rota',...(config.reglas[eq.familia]?.sin_piezas_cambiadas?['piezas_cambiadas']:[])])if(!['Sí','No'].includes(eq[name]))throw new Error('Responde las preguntas de funcionamiento.');
-  for(const [key,required,max] of [['bateria',family.bateria,100],['ciclos',family.ciclos,10000]] as const) {
-    if(required&&(eq[key]==null||String(eq[key]).trim()===''||!Number.isFinite(Number(eq[key]))||Number(eq[key])<0||Number(eq[key])>max||!Number.isInteger(Number(eq[key]))))throw new Error(`Revisa ${key==='bateria'?'la salud de batería':'los ciclos de batería'}.`);
+  if(!family.marcas.includes(eq.marca)||!['A','B','C'].includes(eq.clasificacion))throw new Error('Revisa la marca y condición seleccionadas.');
+  if(eq.accesorios!=null&&!(config.accesorios[eq.familia]||['Solo equipo']).includes(eq.accesorios))throw new Error('Revisa los accesorios.');
+  for(const name of ['funcional','bloqueo','pantalla_rota','piezas_cambiadas'])if(eq[name]!=null&&!['Sí','No'].includes(eq[name]))throw new Error('Revisa las respuestas de funcionamiento.');
+  for(const [key,max] of [['bateria',100],['ciclos',10000]] as const) {
+    if(eq[key]!=null&&(String(eq[key]).trim()===''||!Number.isFinite(Number(eq[key]))||Number(eq[key])<0||Number(eq[key])>max||!Number.isInteger(Number(eq[key]))))throw new Error(`Revisa ${key==='bateria'?'la salud de batería':'los ciclos de batería'}.`);
   }
-  const error=C.eligibilidad(equipmentData(eq),config);if(error)throw new Error(error);
+  const error=C.eligibilidad(equipmentData(eq),config,true);if(error)throw new Error(error);
 }
 
 export function validateCustomerRequest(input: DataRecord, config: Config) {
@@ -52,7 +53,7 @@ export function submitLocalCustomerRequest(db: LocalDatabase,input: DataRecord,n
   const next=structuredClone(db),purchase=input.tipo==='Compra';
   let quote:DataRecord|undefined;
   if(!purchase) {
-    const offer=C.oferta(equipmentData(input.equipo),next.precios_referencia as Reference[],next.config);
+    const offer=C.oferta(equipmentData(input.equipo),next.precios_referencia as Reference[],next.config,true);
     if((offer.monto??null)!==(input.monto_visto??null))throw new Error('La oferta se actualizó. Revisa el estimado antes de enviar.');
     quote={id:crypto.randomUUID(),tipo_operacion:input.preferencia_recepcion_valor==='Trade-In'?'Trade-In':'Venta a STACK',inventario_id:input.inventario_id||null,
       cliente_nombre:input.contact.nombre.trim(),cliente_whatsapp:input.contact.whatsapp,equipo_familia:input.equipo.familia,equipo_marca:input.equipo.marca,equipo_modelo:input.equipo.modelo,

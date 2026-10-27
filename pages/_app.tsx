@@ -12,6 +12,8 @@ import '../src/styles/globals.css';
 import '../src/styles/footer.css';
 import '../src/styles/landing-refinements.css';
 import '../src/styles/not-found.css';
+import '../src/styles/product-actions.css';
+import '../src/styles/customer-experience.css';
 
 const bodyFont = DM_Sans({ subsets: ['latin'], display: 'swap' });
 const headingFont = Manrope({ subsets: ['latin'], display: 'swap' });
