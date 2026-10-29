@@ -64,7 +64,7 @@ test('Autorizar revisar el Trade-In conserva Pendiente, aparta el equipo y habil
  const db=fixture();db.citas=[];const q=db.cotizaciones_leads[0];q.cliente_nombre='Prueba';q.cliente_whatsapp='5500000000';
  assert.equal(quoteReadyForAppointment(q),false);assert.equal(quoteDisplayStatus(q),'Pendiente');
  approveLocalTradeIn(db,'quote');
- assert.equal(q.resultado_operacion,'Pendiente');assert.equal(quoteDisplayStatus(q),'Pendiente');assert.equal(quoteReadyForAppointment(q),true);
+ assert.equal(q.resultado_operacion,'Pendiente');assert.equal(quoteDisplayStatus(q),'Revisión autorizada');assert.equal(quoteReadyForAppointment(q),true);
  const appointment=saveLocalAdminAppointment(db,{cotizacion_id:q.id,fecha_hora:'2030-10-15T10:00:00-06:00',lugar:'Tienda STACK',estado_cita:'Pendiente de confirmación'},Date.parse('2030-10-14T00:00:00Z'));
  assert.equal(appointment.cliente_whatsapp,q.cliente_whatsapp);assert.equal(appointment.inventario_id,'item');assert.equal(db.inventario[0].estado,'Apartado');assert.equal(q.resultado_operacion,'Pendiente');
 });

@@ -12,7 +12,7 @@ export function quoteReadyForAppointment(quote: DataRecord) {
   return quote.resultado_operacion === 'Aceptado' || (quote.tipo_operacion === 'Trade-In' && !!quote.trade_in_aprobado_en);
 }
 export function quoteDisplayStatus(quote: DataRecord) {
-  if (quote.tipo_operacion === 'Trade-In' && !closedQuoteResults.includes(quote.resultado_operacion) && quote.estado_cotizacion !== 'Rechazada') return 'Pendiente';
+  if (quote.tipo_operacion === 'Trade-In' && !closedQuoteResults.includes(quote.resultado_operacion) && quote.estado_cotizacion !== 'Rechazada') return quote.trade_in_aprobado_en?'Revisión autorizada':'Pendiente';
   return quote.resultado_operacion === 'Aceptado' ? 'En trato' : closedQuoteResults.includes(quote.resultado_operacion) ? quote.resultado_operacion : quote.estado_cotizacion || 'Pendiente';
 }
 export function groupQuotes(quotes: DataRecord[]) {
@@ -49,6 +49,7 @@ const localParts = (value: number) => Object.fromEntries(new Intl.DateTimeFormat
 export function saveLocalAdminAppointment(db: LocalDatabase, input: DataRecord, now = Date.now()) {
   const next = structuredClone(db);
   const old = next.citas.find(c => c.id === input.id);
+  const previousStatus=old?.estado_cita;
   const closing = input.cerrar_operacion === true;
   if (old?.seguimiento_cerrado_en && !closing && !['Cancelada','No asistió','Completada'].includes(input.estado_cita || old.estado_cita)) throw new Error('Esta operación ya está cerrada. Crea una nueva solicitud para continuar.');
   if (closing && (!old || old.es_bloqueo)) throw new Error('Selecciona una cita de cliente para cerrar.');
@@ -67,6 +68,8 @@ export function saveLocalAdminAppointment(db: LocalDatabase, input: DataRecord, 
   }
   if (input.decision_apartado) row.decision_apartado=input.decision_apartado;
   const saved=next.citas.find(c=>c.id===row.id)!;
+  if(old&&previousStatus!==saved.estado_cita){saved.historial_estados=[...old.historial_estados||[],{fecha:new Date(now).toISOString(),anterior:previousStatus,nuevo:saved.estado_cita,motivo:input.motivo_estado||input.motivo_cierre||'Actualización desde el panel'}];}
+  if(input.motivo_estado)saved.motivo_estado=input.motivo_estado;
   Object.assign(db,next);
   return saved;
 }

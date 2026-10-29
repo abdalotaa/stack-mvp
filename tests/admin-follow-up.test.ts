@@ -81,3 +81,10 @@ test('La bandeja muestra pendientes antiguos, escapa texto y la decisión no eli
   assert.doesNotMatch(renderReservationDecision(db,'i','a','q'),/checked/);
   assert.equal(renderAdminAttention({...db,citas:[]},false,false,now),'');
 });
+
+test('Una cita pendiente vencida aparece una sola vez en la bandeja',()=>{
+ const db=fixture();db.citas[0].estado_cita='Pendiente de confirmación';
+ const html=renderAdminAttention(db,true,false,now);
+ assert.equal((html.match(/data-follow-up-open="a"/g)||[]).length,1);
+ assert.doesNotMatch(html,/Solicitudes por confirmar \(1\)/);
+});

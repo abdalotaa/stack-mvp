@@ -55,7 +55,8 @@ test('Bloque interno ocupa su duración real y el detalle permite editar sin exp
  const data: LocalDatabase={config:C.defaults,inventario:[],cotizaciones_leads:[],precios_referencia:[],eventos_analitica:[],citas:[{id:'block',es_bloqueo:true,motivo_bloqueo:'Pausa interna',fecha_hora:'2030-10-15T12:00:00-06:00',duracion_minutos:120,estado_cita:'Agendada'}]};
  const entries=calendarAppointments(data,'Todas');assert.equal(entries[0].duration,120);assert.equal(entries[0].client,'Bloqueo interno');
  const html=renderAppointmentCalendar(data,{month:'2030-10',day:'2030-10-15',status:'Todas',appointmentId:'block'});
- assert.match(html,/12:00 – 14:00/);assert.match(html,/Editar \/ reprogramar bloqueo/);assert.match(html,/Eliminar bloqueo/);assert.match(html,/internal-block/);
+ const agenda=renderAppointmentCalendar(data,{month:'2030-10',day:'2030-10-15',status:'Todas'});
+ assert.match(agenda,/12:00 – 14:00/);assert.match(agenda,/internal-block/);assert.match(html,/Cambiar horario del bloqueo/);assert.match(html,/Eliminar bloqueo/);assert.match(html,/Volver a la agenda/);assert.doesNotMatch(html,/week-grid-body/);
 });
 
 
