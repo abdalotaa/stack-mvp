@@ -204,14 +204,9 @@ body[data-input=keyboard] .site-header nav { transition: none; }
   .trade-device-stage::before{bottom:20px;height:10px}
 }
 
-/* View switches (catalogue, product, quote, legal, request): the arriving view fades in.
-   Opacity only, so sticky and fixed descendants keep their geometry. */
-@keyframes view-in { from { opacity: 0; } to { opacity: 1; } }
-#page:not([hidden]), #product-page:not([hidden]), #quote-page:not([hidden]),
-#legal-page:not([hidden]), #request-page:not([hidden]) {
-  animation: view-in 280ms var(--ease-out) both;
-}
-body[data-input=keyboard] :is(#page, #product-page, #quote-page, #legal-page, #request-page) { animation: none; }
+/* View entrances run only on explicit navigation in motionUI. Input modality
+   must never restart a page-wide fade while someone fills a form. */
+
 
 @media (prefers-reduced-motion: no-preference) {
   :root { scroll-behavior: smooth; }

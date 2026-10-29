@@ -172,7 +172,7 @@
 .cal-legend li{display:flex;align-items:center;gap:6px}
 .cal-legend i{width:12px;height:12px;border-radius:4px;display:inline-block}
 .lg-free{background:#bfe8cf}.lg-full{background:#f4cfcf}.lg-closed{background:#e3e7ee}
-.cal-slots{margin-top:18px;animation:chip-in 220ms cubic-bezier(.23,1,.32,1) both}
+.cal-slots{margin-top:18px}
 .cal-slots h3{font-size:14px;margin:0 0 12px}.cal-slots h3 span{font-weight:500;color:var(--muted)}
 .cal-slots.is-idle{padding:14px 16px;border:1px dashed #cbd3df;border-radius:12px;background:#fafbfd}
 .cal-slot-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:8px}
