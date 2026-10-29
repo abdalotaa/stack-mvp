@@ -2,14 +2,20 @@ import { appointmentPurpose } from './appointment-purpose.ts';
 import C, { type Config, type Reference } from './core.ts';
 import { bookLocalAppointment } from './public-booking.ts';
 import { equipmentData, type DataRecord, type LocalDatabase } from '../types/runtime.ts';
+import {customerEquipmentReference} from './price-catalog.ts';
 
 export function validateCustomerEquipment(eq: DataRecord, config: Config) {
   const family=config.familias[eq?.familia];
   if(!family)throw new Error('Selecciona el tipo de equipo.');
-  for(const name of ['marca','modelo','capacidad','clasificacion',...(family.ram?['ram']:[]),...(family.procesador?['procesador']:[])]) {
-    if(typeof eq[name]!=='string'||!eq[name].trim()||eq[name].length>100)throw new Error('Completa los datos del equipo y selecciona su condición A, B o C.');
+  if(!customerEquipmentReference(eq))throw new Error('Por ahora solo cotizamos equipos completos. Selecciona tu equipo para continuar.');
+  if(!['A','B','C'].includes(eq.clasificacion))throw new Error('Selecciona la condición de tu equipo.');
+  const catalog=typeof eq.box_id==='string'&&!!eq.box_id;
+  const simple=['Juegos','Accesorios'].includes(eq.familia);
+  for(const name of ['marca','modelo',...(!catalog&&!simple?['capacidad','clasificacion',...(family.ram?['ram']:[]),...(family.procesador?['procesador']:[])]:[])]) {
+    if(typeof eq[name]!=='string'||!eq[name].trim()||eq[name].length>(name==='modelo'?200:100))throw new Error('Completa los datos del producto y su variante.');
   }
-  if(!family.marcas.includes(eq.marca)||!['A','B','C'].includes(eq.clasificacion))throw new Error('Revisa la marca y condición seleccionadas.');
+  if(!catalog&&(!family.marcas.includes(eq.marca)||(!simple&&!['A','B','C'].includes(eq.clasificacion))))throw new Error('Revisa la marca y condición seleccionadas.');
+  if(catalog&&(eq.box_id.length>100||typeof eq.capacidad!=='string'||!['','A','B','C'].includes(eq.clasificacion)))throw new Error('Revisa la variante seleccionada.');
   if(eq.accesorios!=null&&!(config.accesorios[eq.familia]||['Solo equipo']).includes(eq.accesorios))throw new Error('Revisa los accesorios.');
   for(const name of ['funcional','bloqueo','pantalla_rota','piezas_cambiadas'])if(eq[name]!=null&&!['Sí','No'].includes(eq[name]))throw new Error('Revisa las respuestas de funcionamiento.');
   for(const [key,max] of [['bateria',100],['ciclos',10000]] as const) {
@@ -35,7 +41,7 @@ export function validateCustomerRequest(input: DataRecord, config: Config) {
 export function requestFingerprint(input: DataRecord) {
   const eq=input.equipo||{};
   return JSON.stringify({tipo:input.tipo,contact:{nombre:input.contact?.nombre?.trim(),whatsapp:input.contact?.whatsapp?.replace(/\D/g,'')},consentimiento:input.consentimiento,
-    equipo:input.tipo==='Compra'?null:Object.fromEntries(['familia','marca','modelo','capacidad','clasificacion','color','ram','procesador','bateria','ciclos','accesorios','funcional','bloqueo','pantalla_rota','piezas_cambiadas'].map(k=>[k,eq[k]??null])),
+    equipo:input.tipo==='Compra'?null:Object.fromEntries(['box_id','familia','marca','modelo','capacidad','clasificacion','color','ram','procesador','bateria','ciclos','accesorios','funcional','bloqueo','pantalla_rota','piezas_cambiadas'].map(k=>[k,eq[k]??null])),
     inventario_id:input.inventario_id||null,lugar:input.lugar,fecha_hora:input.fecha_hora,preferencia:input.tipo==='Compra'?null:input.preferencia_recepcion_valor});
 }
 
@@ -53,11 +59,11 @@ export function submitLocalCustomerRequest(db: LocalDatabase,input: DataRecord,n
   const next=structuredClone(db),purchase=input.tipo==='Compra';
   let quote:DataRecord|undefined;
   if(!purchase) {
-    const offer=C.oferta(equipmentData(input.equipo),next.precios_referencia as Reference[],next.config,true);
+    const offer=C.oferta(equipmentData(input.equipo),[...next.precios_referencia,...next.catalogo_precios||[]] as Reference[],next.config,true);
     if((offer.monto??null)!==(input.monto_visto??null))throw new Error('La oferta se actualizó. Revisa el estimado antes de enviar.');
     quote={id:crypto.randomUUID(),tipo_operacion:input.preferencia_recepcion_valor==='Trade-In'?'Trade-In':'Venta a STACK',inventario_id:input.inventario_id||null,
       cliente_nombre:input.contact.nombre.trim(),cliente_whatsapp:input.contact.whatsapp,equipo_familia:input.equipo.familia,equipo_marca:input.equipo.marca,equipo_modelo:input.equipo.modelo,
-      clasificacion_declarada:input.equipo.clasificacion,especificaciones_declaradas:Object.fromEntries(['familia','marca','modelo','capacidad','color','ram','procesador','bateria','ciclos','clasificacion','funcional','bloqueo','pantalla_rota','piezas_cambiadas','accesorios'].filter(key=>input.equipo[key]!==undefined).map(key=>[key,input.equipo[key]])),accesorios_declarados:input.equipo.accesorios,monto_oferta_preliminar:offer.monto??null,
+      clasificacion_declarada:input.equipo.clasificacion,especificaciones_declaradas:Object.fromEntries(['box_id','familia','marca','modelo','capacidad','color','ram','procesador','bateria','ciclos','clasificacion','funcional','bloqueo','pantalla_rota','piezas_cambiadas','accesorios'].filter(key=>input.equipo[key]!==undefined).map(key=>[key,input.equipo[key]])),accesorios_declarados:input.equipo.accesorios,monto_oferta_preliminar:offer.monto??null,
       fecha_creacion:new Date(now).toISOString(),vigencia_hasta:new Date(now+86400000).toISOString(),estado_cotizacion:'Pendiente',consentimiento_fecha:new Date(now).toISOString(),consentimiento_version:db.config.version_privacidad};
     next.cotizaciones_leads.push(quote);
   }

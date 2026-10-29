@@ -7,6 +7,7 @@ export type DataTable = 'inventario' | 'precios_referencia' | 'cotizaciones_lead
 export interface LocalDatabase {
   inventario: DataRecord[];
   precios_referencia: DataRecord[];
+  catalogo_precios?: DataRecord[];
   cotizaciones_leads: DataRecord[];
   citas: DataRecord[];
   eventos_analitica: DataRecord[];
@@ -26,6 +27,7 @@ export function errorMessage(error: unknown): string {
 export function equipmentData(record: DataRecord): Equipment {
   return {
     familia: record.familia, marca: record.marca, modelo: record.modelo,
+    box_id: record.box_id,
     capacidad: record.capacidad, clasificacion: record.clasificacion,
     bateria: record.bateria, funcional: record.funcional, bloqueo: record.bloqueo,
     pantalla_rota: record.pantalla_rota, piezas_cambiadas: record.piezas_cambiadas,

@@ -64,6 +64,14 @@ export interface Database {
         ultima_actualizacion: string | null;
         precio_venta_estimado: number | null;
       }, 'id'>;
+      catalogo_precios: Table<{
+        box_id:string; marca:string; modelo:string; modelo_base:string; categoria:string; familia:string;
+        capacidad:string; clasificacion:string; precio_referencia:number; precio_vale:number; precio_venta_estimado:number;
+        fecha_extraccion:string; requiere_revision:boolean; ultima_actualizacion:string;
+      }, 'modelo_base'|'capacidad'|'clasificacion'|'requiere_revision'|'ultima_actualizacion'>;
+      historial_operaciones: Table<{
+        id:string; entidad_id:string; tipo:string; antes:Json|null; despues:Json|null; motivo:string; fecha:string;
+      }, 'id'|'fecha'>;
       cotizaciones_leads: Table<{
         id: string;
         cliente_nombre: string;
@@ -92,6 +100,8 @@ export interface Database {
         resultado_operacion: string | null;
         contrato_url: string | null;
         notas_revision: string | null;
+        inventario_recibido_id:string|null;
+        cierre_operacion:Json|null;
       }, 'id'>;
       citas: Table<{
         id: string;
@@ -110,6 +120,7 @@ export interface Database {
         consentimiento_version: string | null;
         ajuste_plaza: number;
         duracion_minutos: number;
+        motivo_estado:string|null;
       }, 'id' | 'ajuste_plaza' | 'duracion_minutos' | 'es_bloqueo'>;
       eventos_analitica: Table<{
         id: string;
@@ -126,6 +137,12 @@ export interface Database {
     };
     Views: { [_ in never]: never };
     Functions: {
+      gestionar_solicitud_admin_stack:{Args:{p_id:string;p_datos:Json};Returns:Json};
+      importar_catalogo_stack:{Args:{p_rows:Json};Returns:Json};
+      resumen_catalogo_stack:{Args:{p_ids:Json};Returns:Json};
+      concretar_operacion_stack:{Args:{p_id:string;p_datos:Json};Returns:Json};
+      registrar_venta_stack:{Args:{p_id:string;p_datos:Json};Returns:Json};
+      anular_venta_stack:{Args:{p_id:string;p_motivo:string};Returns:Json};
       reservar_cita_stack: { Args: { p_datos: Json }; Returns: Json };
       eliminar_inventario_admin_stack: { Args: { p_id:string; p_vinculados:boolean; p_cotizaciones:number; p_citas:number }; Returns: Json };
       eliminar_cita_admin_stack: { Args: { p_id: string }; Returns: Json };

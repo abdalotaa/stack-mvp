@@ -1,20 +1,23 @@
 // Shared, typed business rules used by the browser and the server API.
 import type { RecommendationSettings } from './inventory-recommendations.ts';
+import { comparableModel, compatibleVariant } from './reference-matching.ts';
 
 type Numeric = number | string | null | undefined;
 export interface Equipment {
   familia: string; marca: string; modelo: string; capacidad: string; clasificacion: string;
+  box_id?: string;
   bateria?: Numeric; funcional?: string; bloqueo?: string; pantalla_rota?: string; piezas_cambiadas?: string;
 }
 export interface Reference {
   id?: string; marca: string; modelo: string; capacidad: string; clasificacion: string;
   precio_referencia: Numeric; precio_venta_estimado?: Numeric;
+  box_id?: string; familia?: string; requiere_revision?: boolean; fecha_extraccion?: string; modelo_base?: string;
 }
 export interface Family {
   marcas: string[]; modelos: string[]; bateria?: boolean; ciclos?: boolean;
   ram?: boolean; procesador?: boolean; consola?: boolean;
 }
-export interface Offer { error?: string; sin_precio?: boolean; monto?: number; referencia_id?: string }
+export interface Offer { error?: string; sin_precio?: boolean; monto?: number; referencia_id?: string; referencias_usadas?: number; por_similares?: boolean; efectivo_promedio?: number }
 export interface CSVData { headers: string[]; rows: Record<string, string>[] }
 export interface Sale { precio_final_venta: Numeric; costo: Numeric; fecha_venta: string; fecha_compra: string }
   const eventos = {
@@ -32,7 +35,9 @@ export interface Sale { precio_final_venta: Numeric; costo: Numeric; fecha_venta
     Android: { marcas: ['Samsung', 'Google', 'Motorola', 'Xiaomi', 'Otra'], modelos: ['Galaxy S24', 'Pixel 9'], bateria: false },
     Computadoras: { marcas: ['Dell', 'HP', 'Lenovo', 'Asus', 'Acer', 'Otra'], modelos: ['ThinkPad', 'Inspiron'], ram: true, procesador: true },
     Tablets: { marcas: ['Samsung', 'Lenovo', 'Xiaomi', 'Otra'], modelos: ['Galaxy Tab S9'], bateria: false },
-    Consolas: { marcas: ['Sony', 'Microsoft', 'Nintendo'], modelos: ['PlayStation 5', 'Xbox Series X', 'Nintendo Switch'], consola: true }
+    Consolas: { marcas: ['Sony', 'Microsoft', 'Nintendo'], modelos: ['PlayStation 5', 'Xbox Series X', 'Nintendo Switch'], consola: true },
+    Juegos: { marcas: ['Otra'], modelos: [] },
+    Accesorios: { marcas: ['Apple','Samsung','Sony','Microsoft','Nintendo','Otra'], modelos: [] }
   };
   const accesorios = ['Solo equipo', 'Equipo + cargador', 'Equipo + caja', 'Equipo + caja + cargador', 'Full set'];
   const defaults = {
@@ -42,7 +47,7 @@ export interface Sale { precio_final_venta: Numeric; costo: Numeric; fecha_venta
     duracion_cita: 30, horarios: ['10:00','10:30','11:00','11:30','12:00','12:30','13:00','13:30','16:00','16:30','17:00','17:30'],
     dias_abiertos: [1,2,3,4,5,6], lugares: ['Tienda STACK','Angelópolis','Solesta','Galerías Serdán'], familias,
     accesorios: Object.fromEntries(Object.keys(familias).map(f => [f, accesorios])),
-    reglas: Object.fromEntries(Object.keys(familias).map(f => [f, { funcional: true, sin_bloqueo: true, sin_pantalla_rota: true, sin_piezas_cambiadas: f === 'iPhone', bateria_minima: f === 'iPhone' ? 80 : 0 }]))
+    reglas: Object.fromEntries(Object.keys(familias).map(f => [f, { funcional: true, sin_bloqueo: !['Juegos','Accesorios'].includes(f), sin_pantalla_rota: !['Juegos','Accesorios'].includes(f), sin_piezas_cambiadas: f === 'iPhone', bateria_minima: f === 'iPhone' ? 80 : 0 }]))
   };
   const money = (value: Numeric) => new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN', maximumFractionDigits: 0 }).format(Number(value));
   const escape = (value: unknown) => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c] ?? c));
@@ -60,13 +65,23 @@ export interface Sale { precio_final_venta: Numeric; costo: Numeric; fecha_venta
   function oferta(equipo: Equipment, referencias: Reference[], config: Config, preliminar = false): Offer {
     const error = eligibilidad(equipo, config, preliminar);
     if (error) return { error };
-    const referencia = referencias.find(r => normal(r.marca) === normal(equipo.marca) && normal(r.modelo) === normal(equipo.modelo) && normal(r.capacidad) === normal(equipo.capacidad) && r.clasificacion === equipo.clasificacion);
+    const capacity=(v:unknown)=>normal(v).replace(/\s/g,'');
+    let referencia = equipo.box_id ? referencias.find(r=>r.box_id===equipo.box_id && normal(r.modelo)===normal(equipo.modelo) && r.marca===equipo.marca && r.familia===equipo.familia && r.clasificacion===equipo.clasificacion)
+      : referencias.find(r => !r.box_id && normal(r.marca) === normal(equipo.marca) && normal(r.modelo) === normal(equipo.modelo) && capacity(r.capacidad) === capacity(equipo.capacidad) && r.clasificacion === equipo.clasificacion);
+    if(referencia?.requiere_revision)return {error:'Un asesor de STACK te ayudará a valorar este producto.',sin_precio:true};
+    const model=comparableModel(equipo.modelo,equipo.familia);
+    const comparable=model?referencias.filter(r=>r.box_id&&!r.requiere_revision&&r.modelo_base===model&&normal(r.marca)===normal(equipo.marca)&&r.familia===equipo.familia&&r.clasificacion===equipo.clasificacion&&Number(r.precio_referencia)>0&&compatibleVariant(equipo.modelo,r.modelo,equipo.familia)):[];
+    const sameCapacity=comparable.filter(r=>capacity(r.capacidad)===capacity(equipo.capacidad));
+    const chosen=sameCapacity.length?sameCapacity:comparable;
+    const unique=[...new Map(chosen.map(r=>[r.box_id,r])).values()];
+    const similar=unique.length>0&&!sameCapacity.length;
+    if(unique.length)referencia={...unique[0],precio_referencia:unique.reduce((sum,r)=>sum+Number(r.precio_referencia),0)/unique.length,precio_venta_estimado:unique.every(r=>Number(r.precio_venta_estimado)>0)?unique.reduce((sum,r)=>sum+Number(r.precio_venta_estimado),0)/unique.length:undefined};
     if (!referencia || !(Number(referencia.precio_referencia) > 0)) return { error: 'Este modelo todavía no tiene una referencia válida. Podemos revisarlo por WhatsApp.', sin_precio: true };
     let monto = Number(referencia.precio_referencia) + Number(config.diferencia_cex);
     // Optional resale estimate supports the initial profitability cap; absent estimates do not invent margins.
     if (Number(referencia.precio_venta_estimado) > 0 && Number(config.margen_minimo) > 0) monto = Math.min(monto, Number(referencia.precio_venta_estimado) * (1 - Number(config.margen_minimo) / 100));
     if (Number(config.capital_maximo) > 0 && monto > Number(config.capital_maximo)) return { error: 'Este equipo necesita revisión de disponibilidad de capital. Contáctanos para continuar.', sin_precio: true };
-    return { monto: Math.round(monto * 100) / 100, referencia_id: referencia.id };
+    return { monto: Math.round(monto * 100) / 100, referencia_id: referencia.id, ...(unique.length?{referencias_usadas:unique.length,por_similares:similar,efectivo_promedio:Number(referencia.precio_referencia)}:{}) };
   }
   function diferencia(monto: Numeric, precio: Numeric, bono: Numeric) { return Math.round((Number(precio) - Number(monto) * (1 + Number(bono) / 100)) * 100) / 100; }
   function metricas(item: Sale) {
