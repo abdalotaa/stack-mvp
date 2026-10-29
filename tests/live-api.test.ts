@@ -132,7 +132,8 @@ test('API filtra inventario, verifica administradores y protege cotizaciones', a
     process.env = { ...process.env, NODE_ENV: oldEnvironment };
     assert.equal(bookingFailure.status, 400);
     const bookingError = await bookingFailure.json();
-    assert.ok(bookingError.error.includes('23514 / citas_preferencia_recepcion_valor_check'));
+    assert.match(bookingError.error,/La base de datos rechazó/);
+    assert.doesNotMatch(bookingError.error,/23514|_check|Diagnóstico/);
     assert.equal(JSON.stringify(bookingError).includes('private contact'), false);
     assert.equal(bookingCalls[0].preferencia_recepcion_valor, null);
     bookingResponseFailure = false;

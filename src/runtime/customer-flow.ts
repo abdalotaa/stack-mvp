@@ -3,11 +3,13 @@ import { validateCustomerEquipment, customerRequestStatus } from '../lib/custome
 import { mexicoDate, shiftDay } from '../lib/appointment-calendar.ts';
 import type { DataRecord, QuoteOptions } from '../types/runtime.ts';
 import { errorMessage } from '../types/runtime.ts';
+import { advisorMessage,customerEquipmentFamilies,customerEquipmentReference,customerModelName } from '../lib/price-catalog.ts';
 
 interface Service {
   config():Config; mode():string; inventory():Promise<DataRecord[]>;
   estimate(equipment:DataRecord):Promise<DataRecord>; submitRequest(input:DataRecord):Promise<DataRecord>;
   availability(day:string,place:string):Promise<string[]>; availabilityRange(from:string,to:string,place:string):Promise<Record<string,string[]>>; requestStatus(id:string,access:string):Promise<DataRecord>;
+  priceCatalog(q:string,page?:number,family?:string,admin?:boolean):Promise<{items:DataRecord[];hasMore:boolean}>;
 }
 export function initializeCustomerFlow(service:Service, ready:()=>Promise<void>, refresh:()=>Promise<unknown>, track:(name:keyof typeof C.eventos,data?:DataRecord)=>void, signal:AbortSignal,
   motion:{quoteStep:(element:Element|null,direction:number)=>void;formEntrance:(root:HTMLElement)=>void}, protectPrivateView:(active:boolean)=>void) {
@@ -15,6 +17,7 @@ export function initializeCustomerFlow(service:Service, ready:()=>Promise<void>,
   let step=1,draft:DataRecord={},tradeIn=false,purchase:DataRecord|null=null,estimate:DataRecord|null=null,inventory:DataRecord[]=[],slots:string[]=[];
   let date='',place='',error='',busy=false,availabilityBusy=false,slotsVersion=0,requestId=crypto.randomUUID(),feedback=false,restored=false,loaded=false,storageAvailable=true,statusVersion=0;
   let savedAt=Date.now(),flow:'sell'|'trade'='sell';
+  let referenceResults:DataRecord[]=[],referenceQuery='',referenceBusy=false,referenceError='',referencePage=0,referenceMore=false;
   const storageKey=()=>`stack_customer_flow_v2_${service.mode()}`;
   function clearSaved(){try{sessionStorage.removeItem(storageKey());}catch{storageAvailable=false;}}
   function save(){try{sessionStorage.setItem(storageKey(),JSON.stringify({savedAt,step,draft,tradeIn,flow,purchaseId:purchase?.id,estimate,date,place,requestId}));}catch{storageAvailable=false;}}
@@ -24,13 +27,14 @@ export function initializeCustomerFlow(service:Service, ready:()=>Promise<void>,
       if(saved&&Number.isFinite(saved.savedAt)&&Date.now()-saved.savedAt<86400000&&saved.savedAt<=Date.now()&&[1,2,3,4].includes(saved.step)&&typeof saved.draft==='object'&&saved.draft&&typeof saved.requestId==='string'){
         draft=saved.draft;draft.consentimiento=false;step=saved.step;tradeIn=!!saved.tradeIn;flow=saved.flow==='trade'||(!saved.flow&&saved.tradeIn)?'trade':'sell';purchase=inventory.find(i=>i.id===saved.purchaseId)||null;
         if(saved.purchaseId&&!purchase){clearSaved();draft={};step=1;return;}
+        if(!customerEquipmentReference(draft)&&!saved.purchaseId){draft={nombre:draft.nombre,whatsapp:draft.whatsapp};saved.step=1;saved.estimate=null;}
         estimate=saved.estimate;date=saved.date||'';place=saved.place||service.config().lugares[0];requestId=saved.requestId;savedAt=saved.savedAt;restored=true;
         step=step===1||step===2?1:4;
       }else clearSaved();
     }catch{storageAvailable=false;clearSaved();}
   }
   const field=(name:string,label:string,type='text',extra='',hint='')=>`<label class="quote-field">${label}<input name="${name}" type="${type}" value="${e(draft[name])}" ${extra} ${busy?'disabled':''}>${hint?`<small class="quote-help">${hint}</small>`:''}</label>`;
-  const select=(name:string,label:string,values:string[],required=true)=>`<label class="quote-field">${label}<select name="${name}" ${busy?'disabled':''} ${required?'required':''}><option value="">Selecciona una opción</option>${values.map(v=>`<option value="${e(v)}" ${draft[name]===v?'selected':''}>${e(v)}</option>`).join('')}</select></label>`;
+  const select=(name:string,label:string,values:string[],required=true)=>`<label class="quote-field">${label}<select name="${name}" ${busy?'disabled':''} ${required?'required':''}><option value="">Selecciona una opción</option>${values.map(v=>`<option value="${e(v)}" ${draft[name]===v?'selected':''}>${e(name==='clasificacion'?({A:'A · Excelente',B:'B · Buen estado',C:'C · Desgaste visible'} as Record<string,string>)[v]||v:v)}</option>`).join('')}</select></label>`;
   const buttons=(label:string,back=true)=>`<div class="quote-actions">${back?'<button type="button" class="secondary" data-back>Atrás</button>':'<a class="quote-back" href="#equipos">Volver al catálogo</a>'}<button class="primary" ${busy?'disabled':''}>${busy?'Un momento…':label}</button></div>`;
   function picker(){
     const rows=inventory.filter(i=>i.estado==='Stock');
@@ -40,8 +44,11 @@ export function initializeCustomerFlow(service:Service, ready:()=>Promise<void>,
   const photo=(i:DataRecord)=>{const p=String(i.imagenes?.[0]||'');return !p?'/assets/sin-fotografia.svg':/^(https?:|data:|\/)/.test(p)?p:'/'+p;};
   function deviceFields(){
     const c=service.config(),family=c.familias[draft.familia];
-    return `<div class="quote-fields">${select('familia','Tipo de equipo',Object.keys(c.familias))}${family?`${family.marcas.length===1?`<input type="hidden" name="marca" value="${e(family.marcas[0])}">`:select('marca','Marca',family.marcas)}<label class="quote-field">Modelo<input name="modelo" list="customer-models" value="${e(draft.modelo)}" required maxlength="100" placeholder="Escribe o elige tu modelo"><datalist id="customer-models">${family.modelos.map(m=>`<option value="${e(m)}">`).join('')}</datalist></label>${select('capacidad','Capacidad / almacenamiento',['32 GB','64 GB','128 GB','256 GB','512 GB','1 TB','2 TB'])}${family.ram?select('ram','Memoria RAM',['4 GB','8 GB','16 GB','24 GB','32 GB','64 GB']):''}${family.procesador?field('procesador','Procesador','text','required maxlength="100"','Ejemplo: Intel Core i5 o AMD Ryzen 5.') :''}${select('clasificacion','Condición de tu equipo',['A','B','C'])}`:''}</div>${family?'<details class="quote-field-help"><summary>¿Qué condición elijo?</summary><p><strong>A · Excelente:</strong> prácticamente impecable.<br><strong>B · Buena:</strong> señales normales de uso.<br><strong>C · Con desgaste:</strong> desgaste estético evidente.</p></details>':''}`;
+    const families=Object.keys(c.familias).filter(f=>customerEquipmentFamilies.includes(f));
+    const search=family?`<section class="reference-picker" aria-label="Buscar modelo"><label class="quote-field">Modelo<input name="modelo" list="customer-models" value="${e(draft.modelo)}" placeholder="Ejemplo: ${e(family.modelos[0]||'nombre de tu modelo')}" required maxlength="200"><datalist id="customer-models">${family.modelos.map(m=>`<option value="${e(m)}">`).join('')}</datalist></label><button type="button" class="secondary" data-reference-search ${referenceBusy?'disabled':''}>${referenceBusy?'Buscando…':'Buscar modelo'}</button><p role="status">${e(referenceError)}</p>${referenceResults.length?`<div class="reference-results">${referenceResults.map((r,index)=>`<button type="button" data-reference="${index}"><strong>${e(customerModelName(r))}</strong><small>Seleccionar modelo</small></button>`).join('')}</div>`:''}${referenceMore?'<button type="button" class="secondary" data-reference-more>Ver más modelos</button>':''}</section>`:'';
+    return `${select('familia','Tipo de equipo',families)}${search}${family?`<div class="quote-fields">${family.marcas.length===1?`<input type="hidden" name="marca" value="${e(family.marcas[0])}">`:select('marca','Marca',family.marcas)}${select('capacidad','Capacidad de almacenamiento',['32 GB','64 GB','128 GB','256 GB','512 GB','1 TB','2 TB'])}${family.ram?select('ram','Memoria RAM',['4 GB','8 GB','16 GB','24 GB','32 GB','64 GB']):''}${family.procesador?field('procesador','Procesador','text','required maxlength="100"','Ejemplo: Intel Core i5 o AMD Ryzen 5.') :''}${select('clasificacion','Estado de tu equipo',['A','B','C'])}</div><p class="quote-help">A · Excelente, casi sin marcas. B · Buen estado, uso normal. C · Desgaste visible.</p>`:''}`;
   }
+
   function exchangeBanner(){
     const item=inventory.find(i=>i.id===draft.inventario_id),mine=[draft.marca,draft.modelo,draft.capacidad].filter(Boolean).join(' ');
     return `<div class="trade-exchange" role="group" aria-label="Resumen de tu intercambio"><div class="tx-side"><small>Entregas</small><strong>${mine?e(mine):'Tu equipo actual'}</strong></div><span class="tx-arrow" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h17m-4-4 4 4-4 4M21 16H4m4-4-4 4 4 4"/></svg></span><div class="tx-side tx-next"><small>Recibes</small><strong>${item?e(item.modelo):'Tu próximo equipo'}</strong>${item?`<span>${C.money(item.precio_publicacion)} MXN</span>`:''}</div></div>`;
@@ -49,13 +56,13 @@ export function initializeCustomerFlow(service:Service, ready:()=>Promise<void>,
   const conditionLabel=(g:string)=>({A:'A · Excelente',B:'B · Buena',C:'C · Con desgaste'} as Record<string,string>)[g]||g||'';
   function equipment(){
     if(purchase)return `<h1 id="quote-heading" tabindex="-1">Tu próximo equipo.</h1><p class="quote-intro">Revisa tu selección y elige cuándo te gustaría visitarnos.</p>${selectedEquipment()}<form id="customer-form">${buttons('Elegir mi visita',false)}</form>`;
-    return `<h1 id="quote-heading" tabindex="-1">${isTrade()?'Tu próximo equipo empieza aquí.':'Cuéntanos qué equipo tienes.'}</h1><p class="quote-intro">${isTrade()?'Elige el que quieres y dinos cuál entregas a cuenta.':'Elige el modelo y su condición para conocer un estimado.'}</p><form id="customer-form"><fieldset class="quote-group"><legend>Detalles de tu equipo</legend>${isTrade()?`<div class="trade-target-picker">${picker()}</div>`:''}${deviceFields()}<p class="quote-help device-review-note">La batería, el funcionamiento y los accesorios se revisan en persona. El estimado está sujeto a esa revisión.</p></fieldset>${buttons('Ver oferta y elegir visita',false)}</form>`;
+    return `<h1 id="quote-heading" tabindex="-1">${isTrade()?'Tu próximo equipo empieza aquí.':'Cuéntanos qué equipo tienes.'}</h1><p class="quote-intro">${isTrade()?'Elige el que quieres y dinos cuál entregas a cuenta.':'Elige el modelo y su condición para conocer un estimado.'}</p><form id="customer-form"><fieldset class="quote-group"><legend>Detalles de tu equipo</legend>${isTrade()?`<div class="trade-target-picker">${picker()}</div>`:''}${deviceFields()}<p class="quote-help device-review-note">${['Juegos','Accesorios'].includes(draft.familia)?'El funcionamiento, la edición, la compatibilidad y los accesorios se revisan en persona.':'La batería, el funcionamiento y los accesorios se revisan en persona.'} El estimado está sujeto a esa revisión.</p></fieldset>${buttons('Ver oferta y elegir visita',false)}</form>`;
   }
   function selectedEquipment(){
     const item=purchase||inventory.find(i=>i.id===draft.inventario_id);
     return `<div class="visit-device-pair">${item?`<div class="visit-product"><img src="${e(photo(item))}" alt=""><div><small>Equipo que te interesa</small><strong>${e(item.modelo)}</strong><span>${C.money(item.precio_publicacion)} MXN</span></div></div>`:''}${!purchase?`<div class="visit-own-device"><span>${isTrade()?'Tu equipo a cuenta':'Tu equipo'}</span><strong>${e([draft.marca,draft.modelo,draft.capacidad].filter(Boolean).join(' '))}</strong><small>${e(conditionLabel(draft.clasificacion))}</small></div>`:''}</div><button type="button" class="quote-edit" data-change-device>${purchase?'Revisar mi equipo':'Cambiar equipo o condición'}</button>`;
   }
-  function offerSummary(){return purchase?`<div class="quote-mini-summary"><strong>${e(purchase.modelo)}</strong><span>${C.money(purchase.precio_publicacion)} MXN</span></div>`:estimate?.monto_oferta_preliminar?`<div class="quote-estimate compact-estimate"><span>Oferta preliminar por tu equipo</span><strong>${C.money(estimate.monto_oferta_preliminar)} <small>MXN</small></strong><p>El monto final se confirma después de revisar el equipo. Todavía no has enviado una solicitud.</p></div>`:'<aside class="quote-mini-summary"><strong>Valor por confirmar en la revisión</strong><p>Podemos recibir tu solicitud con todos los datos. STACK revisará el equipo y te confirmará si puede continuar.</p></aside>';}
+  function offerSummary(){return purchase?`<div class="quote-mini-summary"><strong>${e(purchase.modelo)}</strong><span>${C.money(purchase.precio_publicacion)} MXN</span></div>`:estimate?.monto_oferta_preliminar?`<div class="quote-estimate compact-estimate"><span>Oferta preliminar por tu equipo</span><strong>${C.money(estimate.monto_oferta_preliminar)} <small>MXN</small></strong><p>El monto final se confirma después de revisar el equipo. Todavía no has enviado una solicitud.</p></div>`:'<aside class="quote-mini-summary"><strong>Valor por confirmar en la revisión</strong><p>Un asesor de STACK te ayudará a valorar este producto.</p></aside>';}
   function feedbackForm(){
     return `<h1 id="quote-heading" tabindex="-1">Cuéntanos qué esperabas.</h1><p class="quote-intro">Tu opinión es opcional. Esto no envía una solicitud de cita ni tus datos de contacto.</p><form id="customer-feedback"><div class="quote-fields">${select('motivo_rechazo','¿Qué no te funcionó?',['Monto de oferta','Forma de pago','Lugar de entrega','Otro'],false)}${field('monto_esperado','¿Cuánto esperabas recibir?','number','min="0" max="1000000"')}${select('tiene_oferta_externa','¿Tienes otra oferta?',['Sí','No'],false)}${draft.tiene_oferta_externa==='Sí'?select('fuente_oferta_externa','¿Dónde la recibiste?',['Otra tienda','Casa de empeño','Venta entre particulares','Otra plataforma','Otro'],false):''}</div><div class="quote-actions"><button type="button" class="secondary" data-resume>Seguir con mi solicitud</button><button class="primary">Guardar opinión y salir</button></div></form>`;
   }
@@ -65,9 +72,10 @@ export function initializeCustomerFlow(service:Service, ready:()=>Promise<void>,
   function amounts(){
     if(purchase||!estimate?.monto_oferta_preliminar)return '';
     const c=service.config(),base=Number(estimate.monto_oferta_preliminar),adjustment=place==='Tienda STACK'?0:Number(c.ajuste_plaza),total=base-adjustment,item=inventory.find(i=>i.id===draft.inventario_id),trade=draft.preferencia==='Trade-In'&&item;
+    if(total<=0)return `<aside class="quote-mini-summary"><strong>Valor por confirmar</strong><p>${advisorMessage} Puedes elegir Tienda STACK para consultar el estimado sin ajuste por entrega.</p></aside>`;
     const row=(label:string,value:number)=>`<div><dt>${label}</dt><dd>${C.money(value)} MXN</dd></div>`;
     const difference=trade?C.diferencia(total,item.precio_publicacion,c.bonificacion_trade_in):0;
-    return `<dl class="quote-money-breakdown">${trade?row('Precio del equipo',item.precio_publicacion):''}${row('Oferta preliminar por tu equipo',total)}${trade?row(difference>=0?'Diferencia estimada a pagar':'Saldo estimado a tu favor',Math.abs(difference)):''}</dl><details class="visit-calculation"><summary>Ver cálculo de la oferta</summary><dl>${row('Oferta base',base)}${row('Ajuste por entrega',-adjustment)}${trade?row(`Bonificación Trade-In (${c.bonificacion_trade_in}%)`,total*Number(c.bonificacion_trade_in)/100):''}</dl></details>`;
+    return `<dl class="quote-money-breakdown">${trade?row('Precio del equipo',item.precio_publicacion):''}${row('Oferta preliminar por tu equipo',total)}${estimate?.por_similares?'<p class="quote-help">Estimado por productos similares: usamos otras capacidades del mismo modelo y condición.</p>':''}${trade?row(difference>=0?'Diferencia estimada a pagar':'Saldo estimado a tu favor',Math.abs(difference)):''}</dl><details class="visit-calculation"><summary>Ver cálculo de la oferta</summary><dl>${row('Oferta base',base)}${row('Ajuste por entrega',-adjustment)}${trade?row(`Bonificación Trade-In (${c.bonificacion_trade_in}%)`,total*Number(c.bonificacion_trade_in)/100):''}</dl></details>`;
   }
   function purchaseAlternative(){
     if(purchase||draft.preferencia!=='Trade-In'||!draft.inventario_id)return '';
@@ -75,7 +83,23 @@ export function initializeCustomerFlow(service:Service, ready:()=>Promise<void>,
     return `<div class="trade-purchase-alternative"><button type="button" class="quote-edit" data-purchase-only>Solo comprar el dispositivo</button><small>Precio completo: ${C.money(item.precio_publicacion)} MXN, sin entregar tu equipo.</small></div>`;
   }
   function agenda(){
-    const c=service.config();return `<h1 id="quote-heading" tabindex="-1">Tu visita, en un vistazo.</h1><p class="quote-intro">Elige un horario estimado. STACK te contactará para confirmarlo o acordar un cambio.</p><form id="customer-form" class="visit-layout"><section class="visit-schedule" aria-label="Fecha y horario"><div class="quote-fields"><label class="quote-field">Lugar<select name="lugar" required ${busy&&!availabilityBusy?'disabled':''}>${c.lugares.map(v=>`<option value="${e(v)}" ${place===v?'selected':''}>${e(v)}</option>`).join('')}</select></label>${purchase||isTrade()?'':select('preferencia','¿Cómo quieres recibir el valor?',['Efectivo','Transferencia','Trade-In'])}</div>${!purchase&&draft.preferencia==='Trade-In'&&!draft.inventario_id?`<div class="visit-select-target">${picker()}</div>`:''}<div class="visit-calendar-layout">${calendar()}</div><p class="quote-help visit-address">${place==='Tienda STACK'?e(c.direccion||'STACK confirmará la dirección antes de tu visita.'):e(place)} · ${c.duracion_cita} minutos aproximadamente.</p></section><aside class="visit-summary" aria-label="Tu equipo y oferta">${selectedEquipment()}${purchase?'':estimate?.monto_oferta_preliminar?amounts():offerSummary()}${purchaseAlternative()}${contactFields()}<p class="visit-confirmation-note">Horario y disponibilidad sujetos a confirmación. ${purchase?'La compra se acuerda con STACK.':'Oferta preliminar sujeta a revisión presencial, válida por 24 horas desde el envío.'}</p>${buttons('Solicitar mi visita')} ${!purchase&&estimate?.monto_oferta_preliminar?'<button type="button" class="quote-edit" data-feedback>El estimado no me funciona</button>':''}</aside></form>`;
+    const c=service.config();return `<h1 id="quote-heading" tabindex="-1">Tu visita, en un vistazo.</h1><p class="quote-intro">Elige un horario estimado. STACK te contactará para confirmarlo o acordar un cambio.</p><form id="customer-form" class="visit-layout"><section class="visit-schedule" aria-label="Fecha y horario"><div class="quote-fields"><label class="quote-field">Lugar<select name="lugar" required ${busy&&!availabilityBusy?'disabled':''}>${c.lugares.map(v=>`<option value="${e(v)}" ${place===v?'selected':''}>${e(v)}</option>`).join('')}</select></label>${purchase||isTrade()?'':select('preferencia','¿Cómo quieres recibir el valor?',['Efectivo','Transferencia','Trade-In'])}</div><div class="visit-select-target">${!purchase&&draft.preferencia==='Trade-In'&&!draft.inventario_id?picker():''}</div><div class="visit-calendar-layout">${calendar()}</div><p class="quote-help visit-address">${place==='Tienda STACK'?e(c.direccion||'STACK confirmará la dirección antes de tu visita.'):e(place)} · ${c.duracion_cita} minutos aproximadamente.</p></section><aside class="visit-summary" aria-label="Tu equipo y oferta"><div data-selected-equipment>${selectedEquipment()}</div><div data-offer-calculation>${purchase?'':estimate?.monto_oferta_preliminar?amounts():offerSummary()}</div><div data-trade-alternative>${purchaseAlternative()}</div>${contactFields()}<p class="visit-confirmation-note">Horario y disponibilidad sujetos a confirmación. ${purchase?'La compra se acuerda con STACK.':estimate?.monto_oferta_preliminar?'Oferta preliminar sujeta a revisión presencial, válida por 24 horas desde el envío.':'Un asesor de STACK confirmará la valoración después de revisar tu producto.'}</p>${buttons('Solicitar mi visita')} ${!purchase&&estimate?.monto_oferta_preliminar?'<button type="button" class="quote-edit" data-feedback>El estimado no me funciona</button>':''}</aside></form>`;
+  }
+  function updateAgenda(){
+    if(step!==4||!root.querySelector('.visit-layout')){render();return;}
+    const active=document.activeElement as HTMLElement|null;
+    const focusAttribute=active&&root.querySelector('.visit-calendar-layout')?.contains(active)?['data-cal-day','data-cal-slot','data-first-slot','data-cal-month'].find(a=>active.hasAttribute(a)):undefined;
+    const focusValue=focusAttribute?active?.getAttribute(focusAttribute):null;
+    const replace=(selector:string,html:string)=>{const node=root.querySelector<HTMLElement>(selector);if(node)node.innerHTML=html;};
+    replace('.visit-calendar-layout',calendar());
+    replace('[data-selected-equipment]',selectedEquipment());
+    replace('[data-offer-calculation]',purchase?'':estimate?.monto_oferta_preliminar?amounts():offerSummary());
+    replace('[data-trade-alternative]',purchaseAlternative());
+    replace('.visit-select-target',!purchase&&draft.preferencia==='Trade-In'&&!draft.inventario_id?picker():'');
+    const address=root.querySelector<HTMLElement>('.visit-address');if(address)address.textContent=`${place==='Tienda STACK'?service.config().direccion||'STACK confirmará la dirección antes de tu visita.':place} · ${service.config().duracion_cita} minutos aproximadamente.`;
+    if(focusAttribute)root.querySelector<HTMLElement>(`[${focusAttribute}="${focusValue||''}"]:not(:disabled)`)?.focus({preventScroll:true});
+    const message=root.querySelector<HTMLElement>('.quote-content>.form-error');if(message)message.textContent=error;
+    const submit=root.querySelector<HTMLButtonElement>('#customer-form .quote-actions .primary');if(submit)submit.disabled=busy;
   }
   type ViewTransitionDocument = Document & { startViewTransition?: (update: () => void) => { finished: Promise<void> } };
   function swap(update:()=>void,direction:number){
@@ -91,7 +115,10 @@ export function initializeCustomerFlow(service:Service, ready:()=>Promise<void>,
     const html=()=>`<div class="quote-wrap customer-guided two-step ${step===4?'is-visit':''} ${purchase?'is-purchase':isTrade()?'is-trade':''}"><a class="quote-exit" href="#equipos">← Volver al catálogo</a><div class="quote-topline"><p class="eyebrow">${purchase?'COMPRAR UN EQUIPO':isTrade()?'TRADE IN · INTERCAMBIO':'VENDER MI EQUIPO'}</p><span>Paso ${step===1?1:2} de 2</span></div><ol class="quote-progress">${phases.map(([value,label])=>`<li class="${Number(value)<=step?'reached':''}" ${Number(value)===step?'aria-current="step"':''}><span>${label}</span></li>`).join('')}</ol>${restored?'<p class="quote-resume" role="status">Recuperamos tu avance en esta pestaña. Revisa tus datos y vuelve a aceptar el aviso antes de enviar. <button type="button" data-restart>Empezar de nuevo</button></p>':''}<div class="quote-content">${feedback?feedbackForm():step===1?equipment():agenda()}<p class="form-error" role="alert">${e(error)}</p></div><p class="quote-session-note">${storageAvailable?'Tu avance se conserva en esta pestaña durante 24 horas.':'Tu avance se conserva mientras mantengas esta página abierta.'} La solicitud se envía al completar el último paso.${service.mode()==='local'?' Vista de prueba: no se envía a STACK.':service.config().version_privacidad.startsWith('mock-')?' (ESTO ES UN MOCK) · Entorno de prueba sin validez comercial.':''}</p></div>`;
     const direction=forced||(previous!==step?(step>previous?1:-1):0);
     const apply=()=>{
+      const focused=document.activeElement as HTMLInputElement|null,name=!direction&&focused&&root.contains(focused)?focused.name:null;
+      const caret=name&&focused?.tagName==='INPUT'?{start:focused.selectionStart,end:focused.selectionEnd}:null;
       root.innerHTML=html();
+      if(name){const next=[...root.querySelectorAll<HTMLInputElement>('[name]')].find(input=>input.name===name);next?.focus({preventScroll:true});if(next&&caret?.start!=null&&caret.end!=null&&next.tagName==='INPUT')try{next.setSelectionRange(caret.start,caret.end);}catch{/* Non-text controls do not have a caret. */}}
       (window as unknown as { lucide?: { createIcons: () => void } }).lucide?.createIcons();
       if(direction){root.querySelector<HTMLElement>('#quote-heading')?.focus({preventScroll:true});window.scrollTo({top:0,behavior:'instant'});}
     };
@@ -134,23 +161,23 @@ export function initializeCustomerFlow(service:Service, ready:()=>Promise<void>,
     return `<button type="button" class="secondary cal-first" data-first-slot ${busy?'disabled':''}>Elegir el primer horario libre</button><div class="visit-calendar${busy?' is-busy':''}"><div class="cal-head"><button type="button" class="cal-nav" data-cal-month="-1" aria-label="Mes anterior" ${canPrev&&!busy?'':'disabled'}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg></button><strong class="cal-title">${e(label)}</strong><button type="button" class="cal-nav" data-cal-month="1" aria-label="Mes siguiente" ${canNext&&!busy?'':'disabled'}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button></div><div class="cal-grid" role="group" aria-label="Días del mes">${['L','M','M','J','V','S','D'].map(d=>`<span class="cal-dow" aria-hidden="true">${d}</span>`).join('')}${cells}</div><ul class="cal-legend" aria-label="Leyenda"><li><i class="lg-free"></i>Con horarios libres</li><li><i class="lg-full"></i>Completo</li><li><i class="lg-closed"></i>Sin atención</li></ul></div>${slotsPanel}<input type="hidden" name="fecha" value="${e(date)}"><input type="hidden" name="horario" value="${e(draft.horario||'')}">`;
   }
   async function pickFirst(){
-    const version=++slotsVersion;busy=true;availabilityBusy=true;render();
+    const version=++slotsVersion;busy=true;availabilityBusy=true;updateAgenda();
     try{
       const today=mexicoDate();let m=today.slice(0,7),found='';
       for(let i=0;i<=MAX_MONTHS_AHEAD&&!found;i++){const map=await fetchMonth(m);if(version!==slotsVersion||signal.aborted)return;found=Object.keys(map).sort().find(d=>d>=today&&map[d].length)||'';if(!found)m=shiftMonth(m,1);}
       if(found){picked=true;month=found.slice(0,7);date=found;slots=(monthCache.get(monthKey(month))||{})[found]||[];draft.horario=slots[0]||'';save();}
       else error='No encontramos horarios en los próximos meses. Contáctanos por WhatsApp para ayudarte.';
     }catch(err){error=errorMessage(err);}
-    finally{if(version===slotsVersion&&!signal.aborted){busy=false;availabilityBusy=false;render();}}
+    finally{if(version===slotsVersion&&!signal.aborted){busy=false;availabilityBusy=false;updateAgenda();}}
   }
-  function pickDay(day:string){picked=true;date=day;draft.horario='';slots=(monthCache.get(monthKey(day.slice(0,7)))||{})[day]||[];save();render();root.querySelector<HTMLElement>('.cal-slots')?.scrollIntoView({block:'nearest',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});}
+  function pickDay(day:string){picked=true;date=day;draft.horario='';slots=(monthCache.get(monthKey(day.slice(0,7)))||{})[day]||[];save();updateAgenda();root.querySelector<HTMLElement>('.cal-slots')?.scrollIntoView({block:'nearest',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});}
   async function showMonth(delta:number){
-    const next=shiftMonth(month||(date||mexicoDate()).slice(0,7),delta),version=++slotsVersion;month=next;busy=true;availabilityBusy=true;render();
+    const next=shiftMonth(month||(date||mexicoDate()).slice(0,7),delta),version=++slotsVersion;month=next;busy=true;availabilityBusy=true;updateAgenda();
     try{await fetchMonth(next);}catch(err){error=errorMessage(err);}
-    finally{if(version===slotsVersion&&!signal.aborted){busy=false;availabilityBusy=false;render();}}
+    finally{if(version===slotsVersion&&!signal.aborted){busy=false;availabilityBusy=false;updateAgenda();}}
   }
   async function refreshSlots(nextAvailable=false){
-    const version=++slotsVersion;busy=true;availabilityBusy=true;render();
+    const version=++slotsVersion;busy=true;availabilityBusy=true;updateAgenda();
     try{
       let selected=date||mexicoDate();month=month||selected.slice(0,7);
       monthCache.delete(monthKey(month));let map=await fetchMonth(month);if(version!==slotsVersion||signal.aborted)return;
@@ -165,7 +192,7 @@ export function initializeCustomerFlow(service:Service, ready:()=>Promise<void>,
       }
       date=selected;slots=(monthCache.get(monthKey(month))||{})[date]||[];if(!slots.includes(draft.horario))draft.horario='';save();
     }catch(err){if(version===slotsVersion){slots=[];error=errorMessage(err);}}
-    finally{if(version===slotsVersion&&!signal.aborted){busy=false;availabilityBusy=false;render();}}
+    finally{if(version===slotsVersion&&!signal.aborted){busy=false;availabilityBusy=false;updateAgenda();}}
   }
   const formatPhone=(v:string)=>{const d=v.replace(/\D/g,'');if(d.length>10)return v;return d.length<=2?d:d.length<=6?`${d.slice(0,2)} ${d.slice(2)}`:`${d.slice(0,2)} ${d.slice(2,6)} ${d.slice(6)}`;};
   function showFieldError(el:HTMLInputElement){const host=el.closest('label,.quote-field')||el.parentElement;if(!host)return;host.querySelector('.field-error')?.remove();if(el.checkValidity()){el.removeAttribute('aria-invalid');return;}el.setAttribute('aria-invalid','true');const message=document.createElement('small');message.className='field-error';message.setAttribute('role','alert');message.textContent=el.validationMessage;host.append(message);}
@@ -173,13 +200,23 @@ export function initializeCustomerFlow(service:Service, ready:()=>Promise<void>,
   root.addEventListener('input',event=>{const target=event.target as HTMLInputElement;if(target.name==='whatsapp'&&target.type==='tel'&&!target.value.trim().startsWith('+')&&target.selectionStart===target.value.length)target.value=formatPhone(target.value);if(target.getAttribute&&target.getAttribute('aria-invalid')==='true')showFieldError(target);if(target.name){draft[target.name]=target.type==='checkbox'?target.checked:target.value;save();}},{signal});
   root.addEventListener('change',async event=>{
     const target=event.target as HTMLInputElement,form=target.closest('form');if(!form||(busy&&!(availabilityBusy&&['fecha','lugar'].includes(target.name))))return;capture(form);
-    if(target.name==='familia'){for(const k of ['marca','modelo','capacidad','ram','procesador','bateria','ciclos','accesorios','clasificacion','funcional','bloqueo','pantalla_rota','piezas_cambiadas'])delete draft[k];const brands=service.config().familias[draft.familia]?.marcas;if(brands?.length===1)draft.marca=brands[0];estimate=null;render();}
+    if(target.name==='familia'){referenceResults=[];referenceQuery='';referenceMore=false;referenceError='';for(const k of ['box_id','marca','modelo','capacidad','ram','procesador','bateria','ciclos','accesorios','clasificacion','funcional','bloqueo','pantalla_rota','piezas_cambiadas'])delete draft[k];const brands=service.config().familias[draft.familia]?.marcas;if(brands?.length===1)draft.marca=brands[0];estimate=null;render();}
     if(['fecha','lugar'].includes(target.name)){date=draft.fecha||date;place=draft.lugar||place;draft.horario='';await refreshSlots();}
-    if(target.name==='preferencia'){track('forma_pago_preferida',{preferencia_pago:draft.preferencia});tradeIn=draft.preferencia==='Trade-In';if(tradeIn)track('trade_in_seleccionado');if(!tradeIn)delete draft.inventario_id;render();}
-    if(['inventario_id','tiene_oferta_externa'].includes(target.name))render();save();
+    if(target.name==='preferencia'){track('forma_pago_preferida',{preferencia_pago:draft.preferencia});tradeIn=draft.preferencia==='Trade-In';if(tradeIn)track('trade_in_seleccionado');if(!tradeIn)delete draft.inventario_id;updateAgenda();}
+    if(target.name==='inventario_id'){if(step===4)updateAgenda();}
+    if(target.name==='tiene_oferta_externa')render();save();
   },{signal});
   root.addEventListener('click',async event=>{
     const target=(event.target as Element).closest<HTMLElement>('button');if(!target||busy)return;
+    if(target.hasAttribute('data-reference-search')||target.hasAttribute('data-reference-more')){
+      if(referenceBusy)return;
+      const input=root.querySelector<HTMLInputElement>('[name=modelo]');referenceQuery=input?.value.trim()||referenceQuery;
+      if(referenceQuery.length<2){referenceError='Escribe al menos dos caracteres.';render();return;}
+      referencePage=target.hasAttribute('data-reference-more')?referencePage+1:0;referenceBusy=true;referenceError='';render();
+      try{const result=await service.priceCatalog(referenceQuery,referencePage,draft.familia);const choices=result.items.filter(customerEquipmentReference);referenceResults=[...new Map(choices.map(r=>[customerModelName(r),r])).values()];referenceMore=result.hasMore;if(!referenceResults.length)referenceError='No encontramos esa variante. Puedes describirla y un asesor de STACK te ayudará.';}
+      catch(err){referenceError=errorMessage(err);}finally{referenceBusy=false;render();}return;
+    }
+    if(target.dataset.reference!==undefined){const r=referenceResults[Number(target.dataset.reference)];if(!r)return;draft.modelo=customerModelName(r);draft.marca=r.marca;delete draft.box_id;referenceResults=[];referenceMore=false;estimate=null;save();render();return;}
     if(target.hasAttribute('data-purchase-only')){
       const item=inventory.find(i=>i.id===draft.inventario_id&&i.estado==='Stock');
       if(!item){error='Este equipo ya no está disponible. Elige otra opción del catálogo.';render();return;}
@@ -194,7 +231,7 @@ export function initializeCustomerFlow(service:Service, ready:()=>Promise<void>,
     if(target.hasAttribute('data-next-date'))await refreshSlots(true);
     if(target.hasAttribute('data-first-slot')){await pickFirst();return;}
     if(target.dataset.calDay){pickDay(target.dataset.calDay);return;}
-    if(target.dataset.calSlot){draft.horario=target.dataset.calSlot;save();render();return;}
+    if(target.dataset.calSlot){draft.horario=target.dataset.calSlot;save();updateAgenda();root.querySelector<HTMLElement>(`[data-cal-slot="${draft.horario}"]`)?.focus({preventScroll:true});return;}
     if(target.dataset.calMonth){await showMonth(Number(target.dataset.calMonth));return;}
     if(target.hasAttribute('data-feedback')){feedback=true;render(step,false,1);}
     if(target.hasAttribute('data-resume')){feedback=false;render(step,false,-1);}

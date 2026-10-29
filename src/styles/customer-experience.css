@@ -190,3 +190,13 @@
   #product-page .detail-recommendations .product-bottom>a { min-height:36px; font-size:11px; }
   #product-page .detail-recommendations .product-condition { font-size:11px; }
 }
+/* Search by the full source description before describing an unknown product. */
+.reference-picker{margin:0 0 24px;padding:18px;border:1px solid #dce1ea;border-radius:14px;background:#f8f9fc}
+.reference-picker>button{margin-top:10px}
+.reference-picker>p{font-size:13px;line-height:1.5}
+.reference-results{display:grid;gap:8px;margin-top:12px;max-height:360px;overflow:auto}
+.reference-results>button{display:grid;gap:6px;padding:14px;text-align:left;background:#fff;border:1px solid #dce1ea;border-radius:10px;color:#202630;cursor:pointer}
+.reference-results>button:hover{border-color:#455be0}
+.reference-results>button:focus-visible{outline:2px solid #455be0;outline-offset:2px}
+.reference-results small{font-size:12px;color:#626b7c}
+.reference-results strong{font-size:14px;line-height:1.5;overflow-wrap:anywhere}

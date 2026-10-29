@@ -13,6 +13,7 @@ test('Cliente: estimación sin guardar, envío completo y seguimiento privado si
     res.setHeader('Content-Type','application/json');const send=(v:unknown)=>res.end(JSON.stringify(v));
     if(req.url?.startsWith('/rest/v1/configuracion_stack'))return send([{valor:{...C.defaults,legal_aprobado:true,privacidad:'Aviso de prueba',version_privacidad:'prueba'}}]);
     if(req.url?.startsWith('/rest/v1/precios_referencia'))return send([]);
+    if(req.url?.startsWith('/rest/v1/catalogo_precios'))return send([]);
     if(req.url==='/rest/v1/rpc/enviar_solicitud_cliente_stack'){writes.push(value);return send({id:cita,cotizacion_id:quote,fecha_hora:value.p_datos.fecha_hora,lugar:value.p_datos.lugar,estado_cita:'Pendiente de confirmación',duracion_minutos:30,motivo_cierre:'Solo uso interno',cliente_whatsapp:'5500000000',solicitud_publica_hash:'privado'});}
     if(req.url?.startsWith('/rest/v1/citas?')){reads.push(req.url);return send([{id:cita,cotizacion_id:quote,preferencia_recepcion_valor:legacyTrade?'Trade-In':null,fecha_hora:'2030-10-15T10:00:00-06:00',lugar:'Tienda STACK',estado_cita:'Pendiente de confirmación',duracion_minutos:30,cliente_nombre:'Privado',cliente_whatsapp:'5500000000',motivo_cierre:'Solo uso interno'}]);}
     if(req.url?.startsWith('/rest/v1/cotizaciones_leads?'))return send([{equipo_modelo:'iPhone 15',inventario_id:legacyTrade?'12345678-1234-1234-1234-123456789099':null,notas_revision:'Privado',monto_oferta_final:999}]);

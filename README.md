@@ -36,7 +36,7 @@ En una base existente, aplicar `supabase/migrations/20261026000000_seguimiento_a
 
 ## Solicitud completa del cliente (tanda 2)
 
-Venta y Trade-In conservan los datos requeridos del equipo, condición, batería/ciclos según familia, accesorios, contacto y consentimiento. El recorrido los organiza en cuatro pasos: equipo, condición, contacto y visita. Compra requiere contacto y visita. Consultar un estimado no guarda una cotización; el botón “Enviar solicitud con horario” guarda cotización y cita juntas mediante una transacción. Un horario ocupado no deja registros incompletos. Los reintentos de la misma solicitud no duplican registros. La solicitud queda pendiente de confirmación por STACK.
+Venta y Trade-In conservan los datos requeridos del equipo, condición, batería/ciclos según familia, accesorios, contacto y consentimiento. El recorrido tiene dos pasos: equipo y visita. La batería, el funcionamiento y los accesorios se revisan presencialmente. Compra requiere contacto y visita. Consultar un estimado no guarda una cotización; el botón “Solicitar mi visita” guarda cotización y cita juntas mediante una transacción. Un horario ocupado no deja registros incompletos. Los reintentos de la misma solicitud no duplican registros. La solicitud queda pendiente de confirmación por STACK.
 
 Aplicar `supabase/migrations/20261026010000_solicitud_completa_cliente.sql` después de la actualización de seguimiento y antes de publicar esta versión. También está incluido en el archivo de activación completa. Los endpoints anteriores se conservan para compatibilidad; el nuevo formulario usa `/api/estimacion` y `/api/solicitudes`.
 
@@ -51,6 +51,18 @@ Las citas distinguen el motivo de la visita y muestran por separado el equipo de
 El catálogo permite combinar presupuesto, capacidad, condición, familia, marca y disponibilidad, y ordenar por precio o nombre. Conserva filtros y posición de regreso desde una ficha en la misma pestaña. Las fichas incluyen disponibilidad, batería cuando corresponde, accesorios y garantía; los datos faltantes se identifican sin inventar condiciones. Los equipos apartados o vendidos ofrecen alternativas disponibles. Las preguntas frecuentes reflejan el envío completo y la confirmación posterior por STACK.
 
 Esta tanda no requiere otra migración. Para operación real siguen siendo necesarias las actualizaciones de las tandas 1 y 2, el inventario y fotografías reales y las condiciones comerciales aprobadas por STACK.
+
+## Auditoría de operación y catálogo (29 de octubre de 2026)
+
+Inicio concentra las métricas y la única bandeja de pendientes, sin repetir una visita vencida entre grupos. Cotizaciones usa una tabla y Citas una agenda; ambas abren la misma ficha de solicitud, con contacto, horario, aceptación y asistencia. Aceptar confirma la visita y autoriza la revisión en una transacción, incluyendo cualquier edición. La nota al cancelar o registrar inasistencia es opcional. Las búsquedas y filtros se alinean debajo del encabezado. La revisión del producto, el cálculo de su oferta final y el cierre de la operación son acciones separadas.
+
+Precios para cotización admite STACK_MASTER con vista previa de nuevos registros, actualizaciones y exclusiones. Importa por lotes de 1,000, conserva BoxID, descripción, categoría, Efectivo, Vale, Venta y fecha de extracción, y puede continuar desde el último lote confirmado. Las referencias con Efectivo cero se excluyen. Repetir una importación actualiza por BoxID y conserva el historial de precios anteriores. En la prueba local, el catálogo se guarda en IndexedDB para evitar exceder el espacio de almacenamiento del navegador.
+
+La oferta promedia Efectivo de referencias comparables y suma el ajuste de STACK configurado. Prefiere la misma capacidad y condición, sin distinguir color. Cuando solo existen otras capacidades del mismo modelo y condición, las usa e identifica el importe como estimado por productos similares. No mezcla modelos Pro con los normales ni condiciones distintas. En Mac se conservan RAM, chip, CPU/GPU y tamaño de pantalla para comparar variantes. Vender y Trade-In admiten únicamente equipos completos: juegos y accesorios quedan fuera de la búsqueda y de los envíos, aunque la fuente los haya etiquetado como teléfonos. El cliente elige modelo, capacidad y condición A/B/C, sin heredar la condición del CSV. Los equipos sin referencia confiable se reciben sin precio para valoración por un asesor. Vale no modifica la fórmula vigente de Trade-In.
+
+El cierre guiado exige revisión presencial, oferta final, asistencia y confirmación de importes. Registra el producto recibido como inventario oculto, completa la visita y, en Trade-In, registra también el equipo entregado como vendido. Una valoración manual sin referencia exige importe y motivo. Las anulaciones de ventas conservan una copia del registro anterior y su motivo; las ventas vinculadas a un Trade-In no se anulan aisladamente.
+
+En instalaciones existentes, aplicar `supabase/migrations/20261029000000_catalogo_y_operaciones.sql` después de las migraciones de seguimiento y formulario simplificado. Aplicar también `supabase/migrations/20261029010000_gestion_unificada_solicitud.sql` para la aceptación conjunta. La activación completa incluye ambas actualizaciones. Las comprobaciones de base de datos se ejecutan con `tests/sql/catalog-operations.mjs`, pasando la ruta de una instalación disponible de PGlite; no tocan los datos remotos. La revisión visual puede realizarse en `/demo` sin registrar operaciones comerciales reales.
 
 ## Estructura
 

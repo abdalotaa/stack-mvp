@@ -13,6 +13,9 @@ import type { DataRecord, HttpError } from '../types/runtime.ts';
 import { equipmentData, errorMessage } from '../types/runtime.ts';
 import { fetchPublicCatalog, PUBLIC_INVENTORY_COLUMNS } from './catalog.ts';
 import { isAuthorizedAdmin } from '../lib/supabase/server.ts';
+import { validateCatalogRows, publicReference,customerEquipmentReference,customerEquipmentFamilies,customerModelName,sourceEquipmentReference } from '../lib/price-catalog.ts';
+import { completionPlan } from '../lib/operation-completion.ts';
+import { comparableModel } from '../lib/reference-matching.ts';
 // Explicit local mode wins over credentials; absent mode preserves existing deployments.
 const DATA_MODE=process.env.STACK_DATA_MODE;
 if(DATA_MODE&&!['local','supabase'].includes(DATA_MODE))throw new Error('STACK_DATA_MODE debe ser local o supabase.');
@@ -34,10 +37,23 @@ const timestamp=(v: string)=>{if(!v||!Number.isFinite(Date.parse(v)))throw new E
 const contact=(name: unknown,phone: unknown)=>{if(typeof name!=='string'||!name.trim()||name.length>100||typeof phone!=='string'||!/^\+?[\d\s()-]+$/.test(phone)||phone.replace(/\D/g,'').length<10||phone.replace(/\D/g,'').length>15)throw new Error('Revisa nombre y WhatsApp.');};
 async function rest<T = DataRecord[]>(route: string,body?: unknown,method='GET'): Promise<T>{
   const response=await fetch(`${URL_BASE}/rest/v1/${route}`,{method,signal:AbortSignal.timeout(15000),headers:{apikey:SECRET,Authorization:`Bearer ${SECRET}`,'Content-Type':'application/json',Prefer:'return=representation'},...(body===undefined?{}:{body:JSON.stringify(body)})});
-  if(!response.ok){const result=describeSupabaseError(await response.json().catch(()=>null));console.error('Supabase:',{status:response.status,code:result.code,constraint:result.constraint});throw new Error(result.message);}
+  if(!response.ok){const result=describeSupabaseError(await response.json().catch(()=>null),false);console.error('Supabase:',{status:response.status,code:result.code,constraint:result.constraint});throw new Error(result.message);}
   return response.status===204?null as T:response.json();
 }
-async function config(): Promise<Config>{const rows=await rest('configuracion_stack?clave=eq.principal&select=valor');return {...structuredClone(C.defaults),...rows[0]?.valor};}
+async function restAll(route:string) {
+  const rows:DataRecord[]=[];
+  for(let offset=0;;){const page=await rest(`${route}&order=${route.startsWith("catalogo_precios?")?"box_id":"id"}.asc&limit=500&offset=${offset}`);rows.push(...page);if(page.length<500)break;offset+=page.length;}
+  return rows;
+}
+async function referenceRows(eq:DataRecord) {
+  const model=comparableModel(String(eq.modelo||''),String(eq.familia||''));
+  if(eq.box_id){if(typeof eq.box_id!=='string'||eq.box_id.length>100)throw new Error('Referencia inválida.');return model?restAll(`catalogo_precios?modelo_base=eq.${encodeURIComponent(model)}&select=*`):rest(`catalogo_precios?box_id=eq.${encodeURIComponent(eq.box_id)}&select=*`);}
+  const legacy=await restAll('precios_referencia?select=*');
+  if(!model)return legacy;
+  const rows=await restAll(`catalogo_precios?modelo_base=eq.${encodeURIComponent(model)}&select=*`);
+  return [...legacy,...rows];
+}
+async function config(): Promise<Config>{const rows=await rest('configuracion_stack?clave=eq.principal&select=valor');const c={...structuredClone(C.defaults),...rows[0]?.valor};c.familias={...C.defaults.familias,...c.familias};c.reglas={...C.defaults.reglas,...c.reglas};c.accesorios={...C.defaults.accesorios,...c.accesorios};return c;}
 async function auth(req: IncomingMessage){
   const bearer=req.headers.authorization;if(!bearer?.startsWith('Bearer '))throw Object.assign(new Error('Inicia sesión para administrar.'),{status:401});
   const r=await fetch(`${URL_BASE}/auth/v1/user`,{headers:{apikey:PUBLIC_KEY,Authorization:bearer},signal:AbortSignal.timeout(10000)});
@@ -76,6 +92,16 @@ async function api(req: IncomingMessage,u: URL){
   if(LIVE)requireLiveConfiguration();
   if(route==='config'&&method==='GET')return {mode:LIVE?'supabase':'local',config:LIVE?pick(await config(),publicConfig):C.defaults};
   if(!LIVE)throw Object.assign(new Error('Esta vista utiliza almacenamiento local de prueba.'),{status:503});
+  if(route==='referencias'&&method==='GET'){
+    const q=(u.searchParams.get('q')||'').slice(0,100).replace(/[%*_,()\\]/g,' ').trim(),family=u.searchParams.get('familia')||'',page=Math.max(0,Math.min(2000,Number(u.searchParams.get('page'))||0));
+    const admin=u.searchParams.get('admin')==='1';if(admin)await auth(req);
+    if(!admin&&q.length<2)return {items:[],hasMore:false};
+    const equipmentOnly=!admin||u.searchParams.get('solo_equipos')==='1';
+    if(equipmentOnly&&family&&!customerEquipmentFamilies.includes(family))return {items:[],hasMore:false};
+    const rows=await rest(`catalogo_precios?select=*&order=box_id.asc&limit=31&offset=${page*30}${q?'&modelo=ilike.'+encodeURIComponent('*'+q.split(/\s+/).join('*')+'*'):''}${equipmentOnly?'&or=(capacidad.neq.,familia.eq.Consolas)':''}${family?'&familia=eq.'+encodeURIComponent(family):equipmentOnly?'&familia=in.('+customerEquipmentFamilies.join(',')+')':''}`);
+    const items=equipmentOnly?rows.slice(0,30).filter(sourceEquipmentReference):rows.slice(0,30);
+    return {items:items.map(r=>admin?r:{...publicReference(r),modelo:customerModelName(r)}),hasMore:rows.length>30};
+  }
   if(method!=='GET'){if(req.headers.origin&&req.headers.origin!==`${process.env.PUBLIC_ORIGIN||`http://${req.headers.host}`}`)throw Object.assign(new Error('Origen no permitido.'),{status:403});rate(req,route==='eventos'?120:30);}
   if(route==='login'&&method==='POST'){
     const b=await body(req);const r=await fetch(`${URL_BASE}/auth/v1/token?grant_type=password`,{method:'POST',headers:{apikey:PUBLIC_KEY,'Content-Type':'application/json'},body:JSON.stringify(pick(b,['email','password'])),signal:AbortSignal.timeout(10000)});
@@ -91,18 +117,18 @@ async function api(req: IncomingMessage,u: URL){
   if(route==='disponibilidad'&&method==='GET')return availability(u.searchParams.get('fecha'),u.searchParams.get('lugar'),await config());
   if(route==='estimacion'&&method==='POST'){
     const b=await body(req),c=await config();validateCustomerEquipment(b.equipo,c);
-    const result=C.oferta(equipmentData(b.equipo),await rest('precios_referencia?select=*') as Reference[],c,true);
+    const result=C.oferta(equipmentData(b.equipo),await referenceRows(b.equipo) as Reference[],c,true);
     return {...result,monto_oferta_preliminar:result.monto??null};
   }
   if(route==='solicitudes'&&method==='POST'){
     const b=await body(req),c=await config();validateCustomerRequest(b,c);
     if(!canUsePrivacy(c,req))throw new Error('STACK todavía no ha configurado un aviso de privacidad habilitado para este entorno.');
     const purchase=b.tipo==='Compra';if(b.inventario_id)id(b.inventario_id);
-    const eq=pick(b.equipo||{},['familia','marca','modelo','capacidad','color','ram','procesador','bateria','ciclos','clasificacion','funcional','bloqueo','pantalla_rota','piezas_cambiadas','accesorios']);
+    const eq=pick(b.equipo||{},['box_id','familia','marca','modelo','capacidad','color','ram','procesador','bateria','ciclos','clasificacion','funcional','bloqueo','pantalla_rota','piezas_cambiadas','accesorios']);
     const fingerprint=crypto.createHash('sha256').update(requestFingerprint({...b,equipo:eq})).digest('hex');
     let quote=null;
     if(!purchase){
-      const result=C.oferta(equipmentData(eq),await rest('precios_referencia?select=*') as Reference[],c,true);
+      const result=C.oferta(equipmentData(eq),await referenceRows(eq) as Reference[],c,true);
       if(b.monto_visto!=null&&(typeof b.monto_visto!=='number'||!Number.isFinite(b.monto_visto)))throw new Error('Estimado inválido.');
       quote={cliente_nombre:b.contact.nombre.trim(),cliente_whatsapp:b.contact.whatsapp,equipo_marca:eq.marca,equipo_familia:eq.familia,equipo_modelo:eq.modelo,
         clasificacion_declarada:eq.clasificacion,especificaciones_declaradas:eq,accesorios_declarados:eq.accesorios,monto_oferta_preliminar:result.monto??null,
@@ -170,8 +196,37 @@ async function api(req: IncomingMessage,u: URL){
   if(route==='admin'||route.startsWith('admin/')){
     await auth(req);
     if(route==='admin/disponibilidad'&&method==='GET')return availability(u.searchParams.get('fecha'),u.searchParams.get('lugar'),await config(),u.searchParams.get('excluir')?id(u.searchParams.get('excluir')!):undefined);
-    if(route==='admin'&&method==='GET'){const names=['inventario','precios_referencia','cotizaciones_leads','citas','eventos_analitica'];const values=await Promise.all(names.map(n=>rest(`${n}?select=*&limit=3000`)));return {...Object.fromEntries(names.map((n,i)=>[n,values[i]])),config:await config()};}
+    if(route==='admin'&&method==='GET'){const names=['inventario','precios_referencia','cotizaciones_leads','citas','eventos_analitica'];const values=await Promise.all(names.map(n=>restAll(`${n}?select=*`)));return {...Object.fromEntries(names.map((n,i)=>[n,values[i]])),config:await config()};}
     if(method!=='POST')throw new Error('Método no permitido.');const b=await body(req),table=route.split('/')[1];
+    if(table==='gestionar-solicitud'){
+      const clean=pick(b,['id','fecha_hora','lugar','cliente_nombre','cliente_whatsapp','estado_cita','decision_apartado','motivo_estado']);
+      if(clean.id)id(clean.id);timestamp(clean.fecha_hora);contact(clean.cliente_nombre,clean.cliente_whatsapp);
+      if(!['Agendada','Pendiente de confirmación','Asistió','No asistió','Cancelada'].includes(clean.estado_cita))throw new Error('Estado de visita inválido.');
+      if(clean.motivo_estado!==undefined&&(typeof clean.motivo_estado!=='string'||clean.motivo_estado.length>500))throw new Error('Revisa la nota de la visita.');
+      return rest('rpc/gestionar_solicitud_admin_stack',{p_id:id(b.cotizacion_id),p_datos:clean},'POST');
+    }
+    if(table==='importar-catalogo'){
+      const rows=validateCatalogRows(b.rows);return rest('rpc/importar_catalogo_stack',{p_rows:rows},'POST');
+    }
+    if(table==='resumen-catalogo'){
+      if(!Array.isArray(b.ids)||b.ids.length>100000||b.ids.some(v=>typeof v!=='string'||v.length>100))throw new Error('Identificadores inválidos.');
+      return rest('rpc/resumen_catalogo_stack',{p_ids:b.ids},'POST');
+    }
+    if(table==='anular-venta'){
+      if(typeof b.motivo!=='string'||!b.motivo.trim()||b.motivo.length>500)throw new Error('Escribe el motivo de la anulación.');
+      return rest('rpc/anular_venta_stack',{p_id:id(b.id),p_motivo:b.motivo.trim()},'POST');
+    }
+    if(table==='registrar-venta'){
+      if(!(Number(b.precio_final_venta)>0)||!Number.isFinite(Number(b.precio_final_venta))||typeof b.comprador!=='string'||!b.comprador.trim()||b.comprador.length>100||!['Efectivo','Transferencia','Trade-In'].includes(b.forma_pago_venta))throw new Error('Completa los datos de venta.');
+      timestamp(b.fecha_venta);if(b.cita_id)id(b.cita_id);
+      return rest('rpc/registrar_venta_stack',{p_id:id(b.id),p_datos:pick(b,['cita_id','precio_final_venta','comprador','forma_pago_venta','fecha_venta'])},'POST');
+    }
+    if(table==='concretar-operacion'){
+      const qid=id(b.id),[quotes,appointments,inventory,c]=await Promise.all([rest(`cotizaciones_leads?id=eq.${qid}&select=*`),rest(`citas?cotizacion_id=eq.${qid}&select=*`),restAll('inventario?select=*'),config()]);
+      const plan=completionPlan({cotizaciones_leads:quotes,citas:appointments,inventario:inventory,config:c,precios_referencia:[],eventos_analitica:[]},qid,b);
+      if(plan.existing)return plan.quote;
+      return rest('rpc/concretar_operacion_stack',{p_id:qid,p_datos:{...plan.amounts,precio_publicacion:plan.price,forma_pago:plan.payment,revision_esperada:plan.quote.especificaciones_declaradas,monto_esperado:plan.quote.monto_oferta_final,bono_esperado:c.bonificacion_trade_in}},'POST');
+    }
     if(table==='recomendaciones'){
       const productId=id(b.id),settings=validateRecommendations(b.settings);
       if(settings.productIds.includes(productId))throw new Error('Un equipo no puede recomendarse a sí mismo.');
@@ -234,17 +289,22 @@ async function api(req: IncomingMessage,u: URL){
     }else if(table==='citas'){
       if(b.cerrar_operacion!==undefined && typeof b.cerrar_operacion!=='boolean')throw new Error('Cierre inválido.');
       if(!b.cerrar_operacion && !['Pendiente de confirmación','Agendada','Asistió','No asistió','Cancelada','Completada'].includes(b.estado_cita))throw new Error('Estado inválido.');
-      return rest<DataRecord>('rpc/atender_cita_admin_stack',{p_datos:{id:id(b.id),...pick(b,['estado_cita','cerrar_operacion','motivo_cierre','decision_apartado'])}},'POST');
+      if(b.motivo_estado!==undefined&&(typeof b.motivo_estado!=='string'||b.motivo_estado.length>500))throw new Error('Revisa el motivo del cambio de estado.');
+      return rest<DataRecord>('rpc/atender_cita_admin_stack',{p_datos:{id:id(b.id),...pick(b,['estado_cita','cerrar_operacion','motivo_cierre','decision_apartado','motivo_estado'])}},'POST');
     }
     else{
       const [q]=await rest(`cotizaciones_leads?id=eq.${id(b.id)}&select=*`);if(!q)throw new Error('Cotización no encontrada.');clean=pick(b,['clasificacion_validada','resultado_operacion','contrato_url','notas_revision']);if(clean.resultado_operacion!==undefined)clean.resultado_operacion=normalizeQuoteResult(clean.resultado_operacion);
+      if(['Compra concretada','Compra no concretada'].includes(q.resultado_operacion))throw new Error('La operación ya está cerrada. Consulta su historial.');
       if(clean.resultado_operacion==='Compra no concretada'){
         if(typeof b.motivo_cierre!=='string'||!b.motivo_cierre.trim()||b.motivo_cierre.trim().length>500)throw new Error('Escribe un motivo de cierre de hasta 500 caracteres.');
         return rest<DataRecord>('rpc/cerrar_cotizacion_admin_stack',{p_id:b.id,p_datos:pick(b,['motivo_cierre','decision_apartado'])},'POST');
       }
       const inspected=physicalReview(b);if(Object.keys(inspected).length)clean.revision_equipo=inspected;
+      if(b.recalcular===true||b.recalcular==='true')clean.recalcular=true;
+      if(b.monto_manual){clean.monto_manual=b.monto_manual;clean.motivo_manual=b.motivo_manual;clean.revision_equipo={...clean.revision_equipo,valoracion_manual:{monto:Number(b.monto_manual),motivo:b.motivo_manual}};}
       if(clean.clasificacion_validada&&!['A','B','C'].includes(clean.clasificacion_validada))throw new Error('Condición validada inválida.');
-      if(!['Aceptado','Compra no concretada'].includes(clean.resultado_operacion))clean.monto_oferta_final=reviewQuoteAmount(q,clean,await rest('precios_referencia?select=*'),await config());
+      if(clean.resultado_operacion==='Compra concretada')throw new Error('Usa el cierre guiado para concretar la operación y registrar inventario.');
+      if(!['Aceptado','Compra no concretada'].includes(clean.resultado_operacion)||clean.recalcular)clean.monto_oferta_final=reviewQuoteAmount(q,clean,await referenceRows(q.especificaciones_declaradas||{}) as Reference[],await config());
       if(clean.resultado_operacion && !['Pendiente','Aceptado','Compra concretada','Compra no concretada'].includes(clean.resultado_operacion))throw new Error('Resultado inválido.');
       if(clean.resultado_operacion==='Compra concretada'&&!clean.monto_oferta_final)throw new Error('Valida condición y oferta final.');
       return rest<DataRecord>('rpc/guardar_revision_cotizacion_stack',{p_id:b.id,p_revision:clean},'POST');
