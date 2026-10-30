@@ -88,3 +88,17 @@ test('Una cita pendiente vencida aparece una sola vez en la bandeja',()=>{
  assert.equal((html.match(/data-follow-up-open="a"/g)||[]).length,1);
  assert.doesNotMatch(html,/Solicitudes por confirmar \(1\)/);
 });
+
+test('Cerrar una cotización no confunde sus propias citas con reservas de otra operación',()=>{
+  const db=fixture();
+  assert.deepEqual(reservationContext(db,'i',undefined,'q').conflicts,[]);
+  const html=renderReservationDecision(db,'i',undefined,'q');
+  assert.doesNotMatch(html,/value="liberar" disabled/);
+  db.citas.push({...db.citas[0],id:'other',cotizacion_id:'another'});
+  assert.equal(reservationContext(db,'i',undefined,'q').conflicts.length,1);
+  assert.match(renderReservationDecision(db,'i',undefined,'q'),/value="liberar" disabled/);
+});
+test('Cancelar una sola cita sí protege otra cita activa de la misma cotización',()=>{
+  const db=fixture();db.citas.push({...db.citas[0],id:'second'});
+  assert.equal(reservationContext(db,'i','a','q').conflicts.length,1);
+});

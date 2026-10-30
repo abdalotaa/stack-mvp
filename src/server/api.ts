@@ -196,7 +196,7 @@ async function api(req: IncomingMessage,u: URL){
   if(route==='admin'||route.startsWith('admin/')){
     await auth(req);
     if(route==='admin/disponibilidad'&&method==='GET')return availability(u.searchParams.get('fecha'),u.searchParams.get('lugar'),await config(),u.searchParams.get('excluir')?id(u.searchParams.get('excluir')!):undefined);
-    if(route==='admin'&&method==='GET'){const names=['inventario','precios_referencia','cotizaciones_leads','citas','eventos_analitica'];const values=await Promise.all(names.map(n=>restAll(`${n}?select=*`)));return {...Object.fromEntries(names.map((n,i)=>[n,values[i]])),config:await config()};}
+    if(route==='admin'&&method==='GET'){const names=['inventario','precios_referencia','cotizaciones_leads','citas','eventos_analitica'];const [values,c]=await Promise.all([Promise.all(names.map(n=>restAll(`${n}?select=*`))),config()]);return {...Object.fromEntries(names.map((n,i)=>[n,values[i]])),config:c};}
     if(method!=='POST')throw new Error('Método no permitido.');const b=await body(req),table=route.split('/')[1];
     if(table==='gestionar-solicitud'){
       const clean=pick(b,['id','fecha_hora','lugar','cliente_nombre','cliente_whatsapp','estado_cita','decision_apartado','motivo_estado']);
@@ -225,7 +225,7 @@ async function api(req: IncomingMessage,u: URL){
       const qid=id(b.id),[quotes,appointments,inventory,c]=await Promise.all([rest(`cotizaciones_leads?id=eq.${qid}&select=*`),rest(`citas?cotizacion_id=eq.${qid}&select=*`),restAll('inventario?select=*'),config()]);
       const plan=completionPlan({cotizaciones_leads:quotes,citas:appointments,inventario:inventory,config:c,precios_referencia:[],eventos_analitica:[]},qid,b);
       if(plan.existing)return plan.quote;
-      return rest('rpc/concretar_operacion_stack',{p_id:qid,p_datos:{...plan.amounts,precio_publicacion:plan.price,forma_pago:plan.payment,revision_esperada:plan.quote.especificaciones_declaradas,monto_esperado:plan.quote.monto_oferta_final,bono_esperado:c.bonificacion_trade_in}},'POST');
+      return rest('rpc/concretar_operacion_stack',{p_id:qid,p_datos:{...plan.amounts,precio_publicacion:plan.price,forma_pago:plan.payment,monto_compra:plan.amounts?.base,revision_esperada:plan.quote.especificaciones_declaradas,monto_esperado:plan.quote.monto_oferta_final,bono_esperado:c.bonificacion_trade_in,precio_final_venta:b.precio_final_venta==null?null:plan.amounts?.price,comprador:plan.buyer,fecha_venta:plan.saleDate}},'POST');
     }
     if(table==='recomendaciones'){
       const productId=id(b.id),settings=validateRecommendations(b.settings);

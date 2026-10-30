@@ -35,7 +35,7 @@ export function customerWhatsApp(phone: unknown, message: string) {
 export function reservationContext(db: LocalDatabase, inventoryId?: string, appointmentId?: string, quoteId?: string) {
   const item = db.inventario.find(i => i.id === inventoryId && !i.eliminado_en);
   const conflicts = item ? [
-    ...db.citas.filter(c => c.inventario_id === item.id && c.id !== appointmentId && !c.es_bloqueo && !c.seguimiento_cerrado_en && !inactive.includes(c.estado_cita))
+    ...db.citas.filter(c => c.inventario_id === item.id && c.id !== appointmentId && (appointmentId || !quoteId || c.cotizacion_id !== quoteId) && !c.es_bloqueo && !c.seguimiento_cerrado_en && !inactive.includes(c.estado_cita))
       .map(c => `Cita de ${c.cliente_nombre || 'otro cliente'} · ${c.fecha_hora}`),
     ...db.cotizaciones_leads.filter(q => q.inventario_id === item.id && q.id !== quoteId && !closedResults.includes(q.resultado_operacion)
       && q.estado_cotizacion !== 'Rechazada' && (q.trade_in_aprobado_en || q.resultado_operacion === 'Aceptado'))
