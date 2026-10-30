@@ -1,3 +1,4 @@
+import { availableProductChoices, productPreview, productReview, productPhotos } from '../lib/customer-products.ts';
 import C, { type Config } from '../lib/core.ts';
 import { validateCustomerEquipment, customerRequestStatus } from '../lib/customer-request.ts';
 import { mexicoDate, shiftDay } from '../lib/appointment-calendar.ts';
@@ -29,19 +30,31 @@ export function initializeCustomerFlow(service:Service, ready:()=>Promise<void>,
         if(saved.purchaseId&&!purchase){clearSaved();draft={};step=1;return;}
         if(!customerEquipmentReference(draft)&&!saved.purchaseId){draft={nombre:draft.nombre,whatsapp:draft.whatsapp};saved.step=1;saved.estimate=null;}
         estimate=saved.estimate;date=saved.date||'';place=saved.place||service.config().lugares[0];requestId=saved.requestId;savedAt=saved.savedAt;restored=true;
-        step=step===1||step===2?1:4;
+        step=step===1||step===2?1:4;if(flow==='trade'&&!purchase)draft.preferencia='Trade-In';
       }else clearSaved();
     }catch{storageAvailable=false;clearSaved();}
   }
   const field=(name:string,label:string,type='text',extra='',hint='')=>`<label class="quote-field">${label}<input name="${name}" type="${type}" value="${e(draft[name])}" ${extra} ${busy?'disabled':''}>${hint?`<small class="quote-help">${hint}</small>`:''}</label>`;
   const select=(name:string,label:string,values:string[],required=true)=>`<label class="quote-field">${label}<select name="${name}" ${busy?'disabled':''} ${required?'required':''}><option value="">Selecciona una opción</option>${values.map(v=>`<option value="${e(v)}" ${draft[name]===v?'selected':''}>${e(name==='clasificacion'?({A:'A · Excelente',B:'B · Buen estado',C:'C · Desgaste visible'} as Record<string,string>)[v]||v:v)}</option>`).join('')}</select></label>`;
   const buttons=(label:string,back=true)=>`<div class="quote-actions">${back?'<button type="button" class="secondary" data-back>Atrás</button>':'<a class="quote-back" href="#equipos">Volver al catálogo</a>'}<button class="primary" ${busy?'disabled':''}>${busy?'Un momento…':label}</button></div>`;
+  let productQuery='',productFamily='';
+  function pickerOptions(){
+    const rows=availableProductChoices(inventory,productQuery,productFamily);
+    const selected=inventory.find(i=>i.id===draft.inventario_id&&i.estado==='Stock');
+    const options=selected&&!rows.includes(selected)?[selected,...rows]:rows;
+    return `<option value="">${rows.length?'Elige un equipo disponible':'No hay coincidencias'}</option>${options.map(i=>`<option value="${e(i.id)}" ${draft.inventario_id===i.id?'selected':''}>${e([i.modelo,i.especificaciones?.capacidad||i.especificaciones?.resumen].filter(Boolean).join(' · '))} · ${C.money(i.precio_publicacion)}</option>`).join('')}`;
+  }
+  function updateProductPicker(){
+    const select=root.querySelector<HTMLSelectElement>('[name=inventario_id]');if(select)select.innerHTML=pickerOptions();
+    const count=root.querySelector('[data-product-count]');if(count)count.textContent=`${availableProductChoices(inventory,productQuery,productFamily).length} equipos disponibles con estos filtros`;
+  }
   function picker(){
     const rows=inventory.filter(i=>i.estado==='Stock');
-    return `<label class="quote-field">Equipo que quieres de STACK<select name="inventario_id" required ${busy?'disabled':''}><option value="">Elige un equipo disponible</option>${rows.map(i=>`<option value="${e(i.id)}" ${draft.inventario_id===i.id?'selected':''}>${e(i.modelo)} · ${C.money(i.precio_publicacion)}</option>`).join('')}</select></label>${rows.length?'':'<p class="quote-notice">Por ahora no hay equipos disponibles para Trade-In. Puedes cotizar la venta de tu equipo.</p><button type="button" class="secondary" data-switch-sell>Vender mi equipo</button>'}`;
+    const families=[...new Set(rows.map(i=>String(i.familia||'')).filter(Boolean))].sort();
+    const selected=rows.find(i=>i.id===draft.inventario_id);
+    return `<section class="customer-product-picker" aria-label="Equipo que quieres de STACK"><div class="quote-fields"><label class="quote-field">Buscar equipo<input type="search" data-product-search value="${e(productQuery)}" placeholder="Modelo, marca o capacidad" maxlength="100"></label><label class="quote-field">Categoría<select data-product-family><option value="">Todas las categorías</option>${families.map(f=>`<option value="${e(f)}" ${f===productFamily?'selected':''}>${e(f)}</option>`).join('')}</select></label></div><p class="quote-help" data-product-count role="status">${availableProductChoices(inventory,productQuery,productFamily).length} equipos disponibles con estos filtros</p><label class="quote-field">Equipo que quieres de STACK<select name="inventario_id" required ${busy?'disabled':''}>${pickerOptions()}</select></label><div data-picker-preview>${selected?productPreview(selected,service.config()):''}</div>${rows.length?'':'<p class="quote-notice">Por ahora no hay equipos disponibles para Trade-In. Puedes cotizar la venta de tu equipo.</p><button type="button" class="secondary" data-switch-sell>Vender mi equipo</button>'}</section>`;
   }
   const isTrade=()=>flow==='trade'&&!purchase;
-  const photo=(i:DataRecord)=>{const p=String(i.imagenes?.[0]||'');return !p?'/assets/sin-fotografia.svg':/^(https?:|data:|\/)/.test(p)?p:'/'+p;};
   function deviceFields(){
     const c=service.config(),family=c.familias[draft.familia];
     const families=Object.keys(c.familias).filter(f=>customerEquipmentFamilies.includes(f));
@@ -60,7 +73,7 @@ export function initializeCustomerFlow(service:Service, ready:()=>Promise<void>,
   }
   function selectedEquipment(){
     const item=purchase||inventory.find(i=>i.id===draft.inventario_id);
-    return `<div class="visit-device-pair">${item?`<div class="visit-product"><img src="${e(photo(item))}" alt=""><div><small>Equipo que te interesa</small><strong>${e(item.modelo)}</strong><span>${C.money(item.precio_publicacion)} MXN</span></div></div>`:''}${!purchase?`<div class="visit-own-device"><span>${isTrade()?'Tu equipo a cuenta':'Tu equipo'}</span><strong>${e([draft.marca,draft.modelo,draft.capacidad].filter(Boolean).join(' '))}</strong><small>${e(conditionLabel(draft.clasificacion))}</small></div>`:''}</div><button type="button" class="quote-edit" data-change-device>${purchase?'Revisar mi equipo':'Cambiar equipo o condición'}</button>`;
+    return `${item?productPreview(item,service.config()):''}${!purchase?`<div class="visit-own-device"><span>${isTrade()?'Tu equipo a cuenta':'Tu equipo'}</span><strong>${e([draft.marca,draft.modelo,draft.capacidad].filter(Boolean).join(' '))}</strong><small>${e(conditionLabel(draft.clasificacion))}</small></div><button type="button" class="quote-edit" data-change-device>Cambiar equipo o condición</button>`:''}`;
   }
   function offerSummary(){return purchase?`<div class="quote-mini-summary"><strong>${e(purchase.modelo)}</strong><span>${C.money(purchase.precio_publicacion)} MXN</span></div>`:estimate?.monto_oferta_preliminar?`<div class="quote-estimate compact-estimate"><span>Oferta preliminar por tu equipo</span><strong>${C.money(estimate.monto_oferta_preliminar)} <small>MXN</small></strong><p>El monto final se confirma después de revisar el equipo. Todavía no has enviado una solicitud.</p></div>`:'<aside class="quote-mini-summary"><strong>Valor por confirmar en la revisión</strong><p>Un asesor de STACK te ayudará a valorar este producto.</p></aside>';}
   function feedbackForm(){
@@ -75,12 +88,12 @@ export function initializeCustomerFlow(service:Service, ready:()=>Promise<void>,
     if(total<=0)return `<aside class="quote-mini-summary"><strong>Valor por confirmar</strong><p>${advisorMessage} Puedes elegir Tienda STACK para consultar el estimado sin ajuste por entrega.</p></aside>`;
     const row=(label:string,value:number)=>`<div><dt>${label}</dt><dd>${C.money(value)} MXN</dd></div>`;
     const difference=trade?C.diferencia(total,item.precio_publicacion,c.bonificacion_trade_in):0;
-    return `<dl class="quote-money-breakdown">${trade?row('Precio del equipo',item.precio_publicacion):''}${row('Oferta preliminar por tu equipo',total)}${estimate?.por_similares?'<p class="quote-help">Estimado por productos similares: usamos otras capacidades del mismo modelo y condición.</p>':''}${trade?row(difference>=0?'Diferencia estimada a pagar':'Saldo estimado a tu favor',Math.abs(difference)):''}</dl><details class="visit-calculation"><summary>Ver cálculo de la oferta</summary><dl>${row('Oferta base',base)}${row('Ajuste por entrega',-adjustment)}${trade?row(`Bonificación Trade-In (${c.bonificacion_trade_in}%)`,total*Number(c.bonificacion_trade_in)/100):''}</dl></details>`;
+    return `<dl class="quote-money-breakdown">${trade?row('Precio del equipo',item.precio_publicacion):''}${row('Oferta preliminar por tu equipo',total)}${trade?row(difference>=0?'Diferencia estimada a pagar':'Saldo estimado a tu favor',Math.abs(difference)):''}</dl><details class="visit-calculation"><summary>Ver cálculo de la oferta</summary><dl>${row('Oferta base',base)}${row('Ajuste por entrega',-adjustment)}${trade?row(`Bonificación Trade-In (${c.bonificacion_trade_in}%)`,total*Number(c.bonificacion_trade_in)/100):''}</dl></details>`;
   }
   function purchaseAlternative(){
     if(purchase||draft.preferencia!=='Trade-In'||!draft.inventario_id)return '';
     const item=inventory.find(i=>i.id===draft.inventario_id);if(!item)return '';
-    return `<div class="trade-purchase-alternative"><button type="button" class="quote-edit" data-purchase-only>Solo comprar el dispositivo</button><small>Precio completo: ${C.money(item.precio_publicacion)} MXN, sin entregar tu equipo.</small></div>`;
+    return `<div class="trade-purchase-alternative"><button type="button" class="secondary purchase-only-button" data-purchase-only>Solo comprar el dispositivo</button><small>Precio completo: ${C.money(item.precio_publicacion)} MXN, sin entregar tu equipo.</small></div>`;
   }
   function agenda(){
     const c=service.config();return `<h1 id="quote-heading" tabindex="-1">Tu visita, en un vistazo.</h1><p class="quote-intro">Elige un horario estimado. STACK te contactará para confirmarlo o acordar un cambio.</p><form id="customer-form" class="visit-layout"><section class="visit-schedule" aria-label="Fecha y horario"><div class="quote-fields"><label class="quote-field">Lugar<select name="lugar" required ${busy&&!availabilityBusy?'disabled':''}>${c.lugares.map(v=>`<option value="${e(v)}" ${place===v?'selected':''}>${e(v)}</option>`).join('')}</select></label>${purchase||isTrade()?'':select('preferencia','¿Cómo quieres recibir el valor?',['Efectivo','Transferencia','Trade-In'])}</div><div class="visit-select-target">${!purchase&&draft.preferencia==='Trade-In'&&!draft.inventario_id?picker():''}</div><div class="visit-calendar-layout">${calendar()}</div><p class="quote-help visit-address">${place==='Tienda STACK'?e(c.direccion||'STACK confirmará la dirección antes de tu visita.'):e(place)} · ${c.duracion_cita} minutos aproximadamente.</p></section><aside class="visit-summary" aria-label="Tu equipo y oferta"><div data-selected-equipment>${selectedEquipment()}</div><div data-offer-calculation>${purchase?'':estimate?.monto_oferta_preliminar?amounts():offerSummary()}</div><div data-trade-alternative>${purchaseAlternative()}</div>${contactFields()}<p class="visit-confirmation-note">Horario y disponibilidad sujetos a confirmación. ${purchase?'La compra se acuerda con STACK.':estimate?.monto_oferta_preliminar?'Oferta preliminar sujeta a revisión presencial, válida por 24 horas desde el envío.':'Un asesor de STACK confirmará la valoración después de revisar tu producto.'}</p>${buttons('Solicitar mi visita')} ${!purchase&&estimate?.monto_oferta_preliminar?'<button type="button" class="quote-edit" data-feedback>El estimado no me funciona</button>':''}</aside></form>`;
@@ -197,17 +210,26 @@ export function initializeCustomerFlow(service:Service, ready:()=>Promise<void>,
   const formatPhone=(v:string)=>{const d=v.replace(/\D/g,'');if(d.length>10)return v;return d.length<=2?d:d.length<=6?`${d.slice(0,2)} ${d.slice(2)}`:`${d.slice(0,2)} ${d.slice(2,6)} ${d.slice(6)}`;};
   function showFieldError(el:HTMLInputElement){const host=el.closest('label,.quote-field')||el.parentElement;if(!host)return;host.querySelector('.field-error')?.remove();if(el.checkValidity()){el.removeAttribute('aria-invalid');return;}el.setAttribute('aria-invalid','true');const message=document.createElement('small');message.className='field-error';message.setAttribute('role','alert');message.textContent=el.validationMessage;host.append(message);}
   root.addEventListener('focusout',event=>{const el=event.target as HTMLInputElement;if(!el.form||el.form.id!=='customer-form'||!el.name||el.type==='hidden'||el.type==='radio'||el.type==='checkbox')return;showFieldError(el);},{signal});
-  root.addEventListener('input',event=>{const target=event.target as HTMLInputElement;if(target.name==='whatsapp'&&target.type==='tel'&&!target.value.trim().startsWith('+')&&target.selectionStart===target.value.length)target.value=formatPhone(target.value);if(target.getAttribute&&target.getAttribute('aria-invalid')==='true')showFieldError(target);if(target.name){draft[target.name]=target.type==='checkbox'?target.checked:target.value;save();}},{signal});
+  root.addEventListener('input',event=>{const target=event.target as HTMLInputElement;if(target.name==='whatsapp'&&target.type==='tel'&&!target.value.trim().startsWith('+')&&target.selectionStart===target.value.length)target.value=formatPhone(target.value);if(target.getAttribute&&target.getAttribute('aria-invalid')==='true')showFieldError(target);if(target.hasAttribute('data-product-search')){productQuery=target.value;updateProductPicker();return;}if(target.name){draft[target.name]=target.type==='checkbox'?target.checked:target.value;save();}},{signal});
   root.addEventListener('change',async event=>{
-    const target=event.target as HTMLInputElement,form=target.closest('form');if(!form||(busy&&!(availabilityBusy&&['fecha','lugar'].includes(target.name))))return;capture(form);
+    const target=event.target as HTMLInputElement;if(target.hasAttribute('data-product-family')){productFamily=target.value;updateProductPicker();return;}if(target.hasAttribute('data-product-search'))return;const form=target.closest('form');if(!form||(busy&&!(availabilityBusy&&['fecha','lugar'].includes(target.name))))return;capture(form);
     if(target.name==='familia'){referenceResults=[];referenceQuery='';referenceMore=false;referenceError='';for(const k of ['box_id','marca','modelo','capacidad','ram','procesador','bateria','ciclos','accesorios','clasificacion','funcional','bloqueo','pantalla_rota','piezas_cambiadas'])delete draft[k];const brands=service.config().familias[draft.familia]?.marcas;if(brands?.length===1)draft.marca=brands[0];estimate=null;render();}
     if(['fecha','lugar'].includes(target.name)){date=draft.fecha||date;place=draft.lugar||place;draft.horario='';await refreshSlots();}
     if(target.name==='preferencia'){track('forma_pago_preferida',{preferencia_pago:draft.preferencia});tradeIn=draft.preferencia==='Trade-In';if(tradeIn)track('trade_in_seleccionado');if(!tradeIn)delete draft.inventario_id;updateAgenda();}
-    if(target.name==='inventario_id'){if(step===4)updateAgenda();}
+    if(target.name==='inventario_id'){if(step===4)updateAgenda();else{const preview=root.querySelector('[data-picker-preview]'),item=inventory.find(i=>i.id===draft.inventario_id);if(preview)preview.innerHTML=item?productPreview(item,service.config()):'';}}
     if(target.name==='tiene_oferta_externa')render();save();
   },{signal});
   root.addEventListener('click',async event=>{
-    const target=(event.target as Element).closest<HTMLElement>('button');if(!target||busy)return;
+    const target=(event.target as Element).closest<HTMLElement>('button');if(!target)return;
+    if(target.dataset.reviewProduct){
+      const item=inventory.find(i=>i.id===target.dataset.reviewProduct)||purchase;if(!item)return;
+      const dialog=document.createElement('dialog');dialog.className='customer-product-dialog';dialog.setAttribute('aria-labelledby','customer-product-heading');dialog.innerHTML=productReview(item,service.config());root.append(dialog);
+      const dismiss=()=>{dialog.close();},removeDialog=()=>dialog.remove();
+      dialog.addEventListener('click',event=>{const button=(event.target as Element).closest<HTMLElement>('button');if(button?.hasAttribute('data-close-product'))dismiss();if(button?.dataset.productPhoto!==undefined){const index=Number(button.dataset.productPhoto),url=productPhotos(item)[index];if(!url)return;const image=dialog.querySelector<HTMLImageElement>('.customer-product-main-photo')!;image.src=url;image.alt=`${item.modelo} · Foto ${index+1}`;dialog.querySelectorAll('[data-product-photo]').forEach(b=>b.setAttribute('aria-pressed',String(b===button)));}});
+      dialog.addEventListener('close',()=>{signal.removeEventListener('abort',removeDialog);dialog.remove();target.focus({preventScroll:true});},{once:true});
+      signal.addEventListener('abort',removeDialog,{once:true});dialog.showModal();return;
+    }
+    if(busy)return;
     if(target.hasAttribute('data-reference-search')||target.hasAttribute('data-reference-more')){
       if(referenceBusy)return;
       const input=root.querySelector<HTMLInputElement>('[name=modelo]');referenceQuery=input?.value.trim()||referenceQuery;
@@ -259,7 +281,7 @@ export function initializeCustomerFlow(service:Service, ready:()=>Promise<void>,
   async function start(options:QuoteOptions={},force=false){
     await ready();await load();
     if(!force&&(restored||draft.modelo||draft.nombre)&&!options.product&&!options.requestedProduct&&!purchase&&flow===(options.tradeIn?'trade':'sell')){go(step);if(step===4)await refreshSlots();return;}
-    slotsVersion++;monthCache.clear();month='';picked=false;busy=false;availabilityBusy=false;savedAt=Date.now();restored=false;draft={};tradeIn=!!options.tradeIn;flow=options.tradeIn?'trade':'sell';purchase=options.product||null;estimate=null;feedback=false;error='';slots=[];date='';place=service.config().lugares[0];requestId=crypto.randomUUID();
+    slotsVersion++;monthCache.clear();month='';picked=false;busy=false;availabilityBusy=false;savedAt=Date.now();restored=false;draft={};tradeIn=!!options.tradeIn;flow=options.tradeIn?'trade':'sell';productQuery='';productFamily='';purchase=options.product||null;estimate=null;feedback=false;error='';slots=[];date='';place=service.config().lugares[0];requestId=crypto.randomUUID();
     if(options.requestedProduct)draft.inventario_id=options.requestedProduct.id;if(tradeIn)draft.preferencia='Trade-In';
     inventory=await service.inventory();track(purchase?'cita_iniciada':'cotizacion_iniciada',{producto_id:purchase?.id});go(purchase?4:1);if(purchase)await refreshSlots();
   }

@@ -59,7 +59,7 @@
   .product-bottom button:hover > svg, .section-heading > a:hover > svg {
     transform: translateX(3px);
   }
-  .product-image:hover img { transform: scale(1.025); }
+  .product-image:hover img { transform: none; }
   .product-image:hover .image-arrow { transform: translate(2px, -2px); }
   .categories > a:hover, .categories > button:hover { transform: translateY(-2px); }
 }

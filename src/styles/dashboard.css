@@ -339,3 +339,40 @@ body.dashboard-mode .site-header,body.dashboard-mode footer,body.dashboard-mode 
 .request-save{display:flex;align-items:center;justify-content:space-between;gap:24px;margin-top:24px}.request-save p{font-size:12px;color:var(--dash-muted);max-width:360px;line-height:1.6}.request-save button{min-height:46px}
 .request-equipment{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:20px 0}.request-equipment>div{display:grid;gap:6px;background:#f6f8fc;border:1px solid var(--dash-line);border-radius:8px;padding:16px}.request-equipment small,.request-equipment span{font-size:12px;color:var(--dash-muted)}.request-equipment strong{font-size:14px;line-height:1.6;overflow-wrap:anywhere}
 @media(max-width:760px){#admin-page .admin-filterbar{grid-template-columns:1fr;padding:16px;gap:14px}#admin-page .admin-filterbar button{width:100%}.request-save{flex-direction:column;align-items:stretch;gap:12px}.request-equipment{grid-template-columns:1fr}}
+
+.customer-opinions { margin-top:28px; border:1px solid var(--line); background:#fff; border-radius:14px; overflow:hidden; }
+.customer-opinions>header { padding:22px 24px; border-bottom:1px solid var(--line); }
+.customer-opinions h2 { font-size:20px; margin:0 0 6px; }
+.customer-opinions header p,.customer-opinions-empty { font-size:14px; color:var(--muted); }
+.customer-opinions-empty { padding:24px; }
+.customer-opinions ul { list-style:none; margin:0; padding:0 24px; }
+.customer-opinions li { padding:20px 0; border-bottom:1px solid var(--line); }
+.customer-opinions li:last-child { border:0; }
+.customer-opinion-heading { display:flex; justify-content:space-between; align-items:baseline; gap:12px; }
+.customer-opinion-heading h3 { font-size:15px; margin:0; }
+.customer-opinion-heading time { font-size:12px; color:var(--muted); white-space:nowrap; }
+.customer-opinions dl { display:flex; flex-wrap:wrap; gap:14px 32px; margin:14px 0 0; font-size:13px; }
+.customer-opinions dt { color:var(--muted); margin-bottom:4px; }
+.customer-opinions dd { margin:0; font-weight:600; }
+.customer-opinions summary { cursor:pointer; padding:16px 24px; border-top:1px solid var(--line); font-size:14px; color:var(--accent); }
+@media(max-width:600px) { .customer-opinion-heading { flex-direction:column; gap:6px; }.customer-opinions>header { padding:18px; }.customer-opinions ul { padding:0 18px; } }
+
+.admin-inventory-filters { display:grid; grid-template-columns:minmax(160px,220px) minmax(180px,260px) minmax(0,1fr); align-items:end; gap:18px; margin:0 0 24px; }
+.admin-inventory-filters .quote-field { margin:0; font-size:13px; }
+.admin-inventory-filters select { width:100%; min-height:46px; padding:10px 12px; border:1px solid #d7dbe5; border-radius:9px; background:white; font:inherit; }
+.admin-inventory-filters p { margin:0 0 8px; font-size:12px; color:var(--muted); line-height:1.6; }
+.request-operation-actions { display:flex; flex-wrap:wrap; gap:10px; align-items:center; margin-bottom:20px; }
+.request-operation-actions .follow-up-actions { margin:0; }
+.request-operation-actions .row-sell { min-height:44px; padding:10px 16px; border:1px solid #bfe6d3; border-radius:8px; background:#eaf8f0; color:#167a51; font:inherit; font-size:14px; font-weight:650; }
+.sale-readiness { padding:12px; margin:12px 0; border-radius:8px; background:#fff6e2; color:#7b5518; font-size:13px; line-height:1.5; }
+.trade-sale-breakdown { display:grid; gap:10px; margin:0; padding:12px; border-radius:8px; background:#f1f5ff; font-size:13px; }
+.trade-sale-breakdown>div { display:flex; justify-content:space-between; gap:12px; }.trade-sale-breakdown dd { margin:0; font-weight:700; white-space:nowrap; }
+@media(max-width:760px) { .admin-inventory-filters { grid-template-columns:1fr; gap:12px; }.admin-inventory-filters p { margin:0; }.request-operation-actions { align-items:stretch; }.request-operation-actions>.row-sell { width:100%; } }
+
+/* The sale action is available directly in the lists as well as in each record. */
+#admin-page .request-list-actions { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+#admin-page .request-list-actions .row-sell,.week-list-entry>.row-sell,.week-detail-body>.row-sell { padding:10px 14px; min-height:44px; border:1px solid #bfe6d3; border-radius:9px; background:#eaf8f0; color:#167a51; font:inherit; font-size:13px; font-weight:650; white-space:nowrap; cursor:pointer; }
+.week-list-entry { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:12px; border-bottom:1px solid #eef0f3; }
+.week-list-entry>.week-list-row { border-bottom:0; }
+.week-list-entry>.row-sell { margin-right:12px; }
+@media(max-width:760px) { .week-list-entry { grid-template-columns:minmax(0,1fr); gap:0; }.week-list-entry>.row-sell { justify-self:end; margin:0 0 12px; }.request-list-actions { min-width:150px; } }
