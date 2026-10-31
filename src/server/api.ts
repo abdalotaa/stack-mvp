@@ -1,3 +1,4 @@
+import { isAllowedRequestOrigin } from './origins.ts';
 import { recommendedProducts, validateRecommendations } from '../lib/inventory-recommendations.ts';
 import { reviewQuoteAmount, physicalReview } from '../lib/quote-review.ts';
 import { validateCustomerEquipment, validateCustomerRequest, requestFingerprint, customerRequestView } from '../lib/customer-request.ts';
@@ -102,7 +103,7 @@ async function api(req: IncomingMessage,u: URL){
     const items=equipmentOnly?rows.slice(0,30).filter(sourceEquipmentReference):rows.slice(0,30);
     return {items:items.map(r=>admin?r:{...publicReference(r),modelo:customerModelName(r)}),hasMore:rows.length>30};
   }
-  if(method!=='GET'){if(req.headers.origin&&req.headers.origin!==`${process.env.PUBLIC_ORIGIN||`http://${req.headers.host}`}`)throw Object.assign(new Error('Origen no permitido.'),{status:403});rate(req,route==='eventos'?120:30);}
+  if(method!=='GET'){if(!isAllowedRequestOrigin(req))throw Object.assign(new Error('Origen no permitido.'),{status:403});rate(req,route==='eventos'?120:30);}
   if(route==='login'&&method==='POST'){
     const b=await body(req);const r=await fetch(`${URL_BASE}/auth/v1/token?grant_type=password`,{method:'POST',headers:{apikey:PUBLIC_KEY,'Content-Type':'application/json'},body:JSON.stringify(pick(b,['email','password'])),signal:AbortSignal.timeout(10000)});
     const result=await r.json();if(!r.ok||!ADMIN_IDS.includes(result.user?.id))throw Object.assign(new Error('Revisa tus credenciales y autorización.'),{status:401});return {access_token:result.access_token};
