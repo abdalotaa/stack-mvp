@@ -174,7 +174,8 @@ body[data-theme=premium] .hero-note { justify-content: flex-start; margin-top: 2
 
 /* Mobile campaign stages: keep the films beside the copy within the usable viewport. */
 @media (max-width: 760px) {
-  body[data-theme=premium] .hero {
+  body[data-theme=premium] .hero,
+  #page .sell-band {
     min-height: calc(100svh - 148px - env(safe-area-inset-bottom));
     height: auto;
     scroll-margin-top: 79px;
@@ -207,4 +208,18 @@ body[data-theme=premium] .hero-note { justify-content: flex-start; margin-top: 2
   body[data-theme=premium] .hero-actions { margin-top: 18px; gap: 8px; flex-direction: column; align-items: flex-start; }
   body[data-theme=premium] .hero-actions > * { min-height: 44px; font-size: 11px; padding: 10px 12px; gap: 8px; }
   body[data-theme=premium] .hero-note { font-size: 10px; line-height: 1.5; margin-top: 12px; }
+  #page .sell-band { min-height: 0; align-items: flex-start; display: flex; flex-direction: column; }
+  #page .sell-copy { width: 100%; padding: 22px 5% 0; }
+  #page .sell-copy h2 { font-size: clamp(25px, 6.6vw, 42px); line-height: 1.04; max-width: 16ch; }
+  #page .sell-copy > p:not(.eyebrow) { font-size: 12px; line-height: 1.5; margin-top: 14px; }
+  #page .sell-band > .sell-film,
+  #page .sell-band > img { position: relative; inset: auto; order: 2; align-self: flex-end; flex: none; margin: -12px 0 8px; width: 78%; height: auto; aspect-ratio: 16 / 9; object-fit: contain; object-position: right bottom; }
+  #page .sell-band::after { background: none; }
+  #page .sale-motion { grid-template-columns: 1fr 10px 1fr 10px 1fr; gap: 3px; margin: 16px 0 10px; }
+  #page .sale-motion-step { font-size: 10px; gap: 6px; }
+  #page .sale-motion-step svg { width: 19px; height: 19px; }
+  #page .sell-copy p.sale-motion-note { font-size: 10px; line-height: 1.5; margin: 0 0 14px; }
+  #page .sell-copy > .primary { min-height: 44px; padding: 10px 12px; font-size: 11px; gap: 10px; }
+  #page .sell-copy .scene-replay { margin-top: 4px; }
+  #page .sell-copy .scene-replay button { font-size: 11px; }
 }
