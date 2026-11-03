@@ -10,10 +10,16 @@ test('Completing a purchase creates hidden inventory, closes the visit and is id
   completeLocalOperation(db,'q',{precio_publicacion:8000,forma_pago:'Transferencia'});assert.equal(db.inventario.length,1);
 });
 test('Trade-In records both sides and preserves the current bonus formula',()=>{
-  const db=fixture(true),amounts=operationAmounts(db.cotizaciones_leads[0],db.citas[0],db.inventario[0],db.config);
+  const db=fixture(true);db.config.bonificacion_trade_in=7;const amounts=operationAmounts(db.cotizaciones_leads[0],db.citas[0],db.inventario[0],db.config);
   assert.equal(amounts.credit,5243);assert.equal(amounts.difference,4757);
   completeLocalOperation(db,'q',{precio_publicacion:8000,forma_pago:'Efectivo'});
   assert.equal(db.inventario[0].estado,'Vendido');assert.equal(db.inventario[0].precio_final_venta,10000);assert.equal(db.inventario[1].costo,5243);assert.equal(db.inventario[1].sku,'STK000002');
+});
+test('Trade-In sin bonificación registra el mismo valor ofrecido, sin extras',()=>{
+  const db=fixture(true),amounts=operationAmounts(db.cotizaciones_leads[0],db.citas[0],db.inventario[0],db.config);
+  assert.equal(amounts.bonus,0);assert.equal(amounts.credit,4900);assert.equal(amounts.difference,5100);
+  completeLocalOperation(db,'q',{precio_publicacion:8000,forma_pago:'Efectivo'});
+  assert.equal(db.inventario[1].costo,4900);
 });
 test('La revisión incompleta se conserva como incompleta al registrar el importe acordado',()=>{
   const db=fixture();delete db.cotizaciones_leads[0].especificaciones_declaradas._revision_presencial.bateria;
@@ -35,7 +41,7 @@ test('Registering a sale completes only its selected attended purchase visit and
 });
 
 test('La venta desde solicitud respeta precio, comprador y fecha acordados y registra ambos equipos una sola vez',()=>{
-  const db=fixture(true),now=Date.parse('2026-10-29T20:00:00-06:00');
+  const db=fixture(true),now=Date.parse('2026-10-29T20:00:00-06:00');db.config.bonificacion_trade_in=7;
   completeLocalOperation(db,'q',{precio_publicacion:8000,forma_pago:'Transferencia',precio_final_venta:9500,comprador:'Comprador corregido',fecha_venta:'2026-10-28T12:00:00-06:00',expected_credit:5243,expected_difference:4257},now);
   assert.equal(db.inventario[0].precio_final_venta,9500);assert.equal(db.inventario[0].comprador,'Comprador corregido');assert.equal(db.inventario[0].fecha_venta,'2026-10-28T12:00:00-06:00');
   assert.equal(db.inventario[1].costo,5243);assert.equal(db.cotizaciones_leads[0].cierre_operacion.difference,4257);assert.equal(db.citas[0].estado_cita,'Completada');
@@ -88,7 +94,7 @@ test('La compra directa captura el importe al confirmar sin exigir ni inventar r
 test('Trade-In captura el importe sin revisión previa y conserva ambas partes sin validar datos físicos',()=>{
   const db=fixture(true),q=db.cotizaciones_leads[0];q.monto_oferta_final=null;delete q.clasificacion_validada;q.especificaciones_declaradas={capacidad:'128 GB'};db.citas[0].estado_cita='Agendada';
   completeLocalOperation(db,'q',{monto_compra:6000,precio_publicacion:8000,forma_pago:'Transferencia'});
-  assert.equal(db.inventario[0].estado,'Vendido');assert.equal(db.inventario[1].costo,6313);assert.equal(q.clasificacion_validada,undefined);
+  assert.equal(db.inventario[0].estado,'Vendido');assert.equal(db.inventario[1].costo,5900);assert.equal(q.clasificacion_validada,undefined);
   assert.equal(db.inventario[1].especificaciones._revision_presencial,undefined);assert.equal(db.cotizaciones_leads[0].monto_oferta_final,6000);
 });
 test('Sin revisión sigue siendo obligatorio un importe acordado positivo y finito, sin guardados parciales',()=>{

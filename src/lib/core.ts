@@ -43,7 +43,7 @@ export interface Sale { precio_final_venta: Numeric; costo: Numeric; fecha_venta
   const defaults = {
     recomendaciones: {} as Record<string, RecommendationSettings>,
     whatsapp: '525646746029', direccion: '', garantia: '', privacidad: '', version_privacidad: 'pendiente', legal_aprobado: false, ga4_id: '',
-    bonificacion_trade_in: 7, ajuste_plaza: 100, diferencia_cex: 1, margen_minimo: 0, capital_maximo: 0,
+    bonificacion_trade_in: 0, ajuste_plaza: 100, diferencia_cex: 1, margen_minimo: 0, capital_maximo: 0,
     duracion_cita: 30, horarios: ['10:00','10:30','11:00','11:30','12:00','12:30','13:00','13:30','16:00','16:30','17:00','17:30'],
     dias_abiertos: [1,2,3,4,5,6], lugares: ['Tienda STACK','Angelópolis','Solesta','Galerías Serdán'], familias,
     accesorios: Object.fromEntries(Object.keys(familias).map(f => [f, accesorios])),

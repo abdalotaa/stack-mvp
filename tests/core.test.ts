@@ -4,6 +4,7 @@ import C from '../src/lib/core.ts';
 const config=structuredClone(C.defaults);
 const equipo={familia:'iPhone',marca:'Apple',modelo:'iPhone 15',capacidad:'128 GB',clasificacion:'A',bateria:90,funcional:'Sí',bloqueo:'No',pantalla_rota:'No',piezas_cambiadas:'No'};
 const refs=[{id:'r1',marca:'Apple',modelo:'iPhone 15',capacidad:'128 GB',clasificacion:'A',precio_referencia:5000}];
+test('Trade-In no agrega bonificaciones por defecto y la resta coincide con la oferta',()=>{assert.equal(C.defaults.bonificacion_trade_in,0);assert.equal(C.diferencia(6051,12500,C.defaults.bonificacion_trade_in),6449);});
 test('Sin referencia no inventa monto; con referencia devuelve CeX + 1',()=>{assert.equal(C.oferta(equipo,[],config).monto,undefined);assert.equal(C.oferta(equipo,refs,config).monto,5001);assert.equal(C.oferta({...equipo,capacidad:'256 GB'},refs,config).monto,undefined);});
 test('Excluye batería inferior a 80%, bloqueos, pantalla rota y piezas cambiadas',()=>{for(const patch of [{bateria:79},{bloqueo:'Sí'},{pantalla_rota:'Sí'},{piezas_cambiadas:'Sí'},{funcional:'No'}])assert.ok(C.oferta({...equipo,...patch},refs,config).error);assert.equal(C.oferta({...equipo,bateria:80},refs,config).monto,5001);});
 test('Trade-In muestra diferencia a pagar y saldo a favor',()=>{assert.equal(C.diferencia(5000,10000,7),4650);assert.equal(C.diferencia(10000,5000,7),-5700);});

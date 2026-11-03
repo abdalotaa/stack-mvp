@@ -82,7 +82,7 @@ export function initializeCustomerFlow(service:Service, ready:()=>Promise<void>,
     if(total<=0)return `<aside class="quote-mini-summary"><strong>Valor por confirmar</strong><p>${advisorMessage} Puedes elegir Tienda STACK para consultar el estimado sin ajuste por entrega.</p></aside>`;
     const row=(label:string,value:number)=>`<div><dt>${label}</dt><dd>${C.money(value)} MXN</dd></div>`;
     const difference=trade?C.diferencia(total,item.precio_publicacion,c.bonificacion_trade_in):0;
-    return `<dl class="quote-money-breakdown">${trade?row('Precio del equipo',item.precio_publicacion):''}${row('Oferta preliminar por tu equipo',total)}${trade?row(difference>=0?'Diferencia estimada a pagar':'Saldo estimado a tu favor',Math.abs(difference)):''}</dl><details class="visit-calculation"><summary>Ver cálculo de la oferta</summary><dl>${row('Oferta base',base)}${row('Ajuste por entrega',-adjustment)}${trade?row(`Bonificación Trade-In (${c.bonificacion_trade_in}%)`,total*Number(c.bonificacion_trade_in)/100):''}</dl></details>`;
+    return `<dl class="quote-money-breakdown">${trade?row('Precio del equipo',item.precio_publicacion):''}${row('Oferta preliminar por tu equipo',total)}${trade?row(difference>=0?'Diferencia estimada a pagar':'Saldo estimado a tu favor',Math.abs(difference)):''}</dl><details class="visit-calculation"><summary>Ver cálculo de la oferta</summary><dl>${row('Oferta base',base)}${row('Ajuste por entrega',-adjustment)}${trade&&Number(c.bonificacion_trade_in)>0?row(`Bonificación Trade-In (${c.bonificacion_trade_in}%)`,total*Number(c.bonificacion_trade_in)/100):''}</dl></details>`;
   }
   function purchaseAlternative(){
     if(purchase||draft.preferencia!=='Trade-In'||!draft.inventario_id)return '';
