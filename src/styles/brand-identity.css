@@ -171,3 +171,40 @@ body[data-theme=premium] .hero-note { justify-content: flex-start; margin-top: 2
 @media (max-width: 760px) { #page .merch-grid:not([data-count="1"]) { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; } #page .merch-body { padding: 14px; } #page .merch-name { font-size: 15px; } }
 #page .merch-grid:not([data-count="1"]) .merch-media { background: transparent; }
 #page .merch-grid:not([data-count="1"]) .merch-media img { mix-blend-mode: multiply; }
+
+/* Mobile campaign stages: keep the films beside the copy within the usable viewport. */
+@media (max-width: 760px) {
+  body[data-theme=premium] .hero {
+    min-height: calc(100svh - 148px - env(safe-area-inset-bottom));
+    height: auto;
+    scroll-margin-top: 79px;
+    align-items: center;
+    justify-content: flex-start;
+    overflow: hidden;
+  }
+  body[data-theme=premium] .hero { flex-direction: row; }
+  body[data-theme=premium] .hero-copy {
+    width: 70%; padding: 24px 0 24px 5%;
+  }
+  body[data-theme=premium] .hero-copy .eyebrow {
+    font-size: clamp(13px, 3.4vw, 20px); margin-bottom: 12px;
+  }
+  body[data-theme=premium] .hero-copy h1 {
+    font-size: clamp(25px, 6.6vw, 44px); line-height: 1.04;
+  }
+  body[data-theme=premium] .hero-description {
+    font-size: 13px; line-height: 1.5; margin-top: 16px;
+  }
+  body[data-theme=premium] .hero-video {
+    position: absolute; inset: 0 0 0 auto; width: 56%; height: 100%;
+    object-fit: cover; object-position: 78% center;
+    -webkit-mask-image: linear-gradient(90deg, transparent, #000 18%);
+    mask-image: linear-gradient(90deg, transparent, #000 18%);
+  }
+  body[data-theme=premium] .hero-overlay {
+    display: block; background: linear-gradient(90deg, #000 35%, #000b 53%, transparent 76%);
+  }
+  body[data-theme=premium] .hero-actions { margin-top: 18px; gap: 8px; flex-direction: column; align-items: flex-start; }
+  body[data-theme=premium] .hero-actions > * { min-height: 44px; font-size: 11px; padding: 10px 12px; gap: 8px; }
+  body[data-theme=premium] .hero-note { font-size: 10px; line-height: 1.5; margin-top: 12px; }
+}
