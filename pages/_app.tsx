@@ -1,5 +1,5 @@
 import type { AppProps } from 'next/app';
-import { DM_Sans, Manrope } from 'next/font/google';
+import { Montserrat } from 'next/font/google';
 import '../src/styles/styles.css';
 import '../src/styles/motion.css';
 import '../src/styles/quote.css';
@@ -16,9 +16,9 @@ import '../src/styles/product-actions.css';
 import '../src/styles/customer-experience.css';
 import '../src/styles/brand-identity.css';
 
-const bodyFont = DM_Sans({ subsets: ['latin'], display: 'swap' });
-const headingFont = Manrope({ subsets: ['latin'], display: 'swap' });
+// One family for the whole brand: the logo and the social pieces are set in Montserrat.
+const brandFont = Montserrat({ subsets: ['latin'], display: 'swap' });
 
 export default function App({ Component, pageProps }: AppProps) {
-  return <><style jsx global>{`:root { --font-body: ${bodyFont.style.fontFamily}; --font-heading: ${headingFont.style.fontFamily}; }`}</style><Component {...pageProps} /></>;
+  return <><style jsx global>{`:root { --font-body: ${brandFont.style.fontFamily}; --font-heading: ${brandFont.style.fontFamily}; }`}</style><Component {...pageProps} /></>;
 }
