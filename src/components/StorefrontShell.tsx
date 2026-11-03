@@ -16,7 +16,7 @@ export default function StorefrontShell({ children }: { children?: ReactNode }) 
     <span className="mock-label">MOCK · Datos ilustrativos</span>
   </aside>
   <header className="site-header">
-    <a className="logo" href="#" aria-label="STACK inicio">STACK<span>TECNOLOGÍA PREMIUM</span></a>
+    <a className="logo" href="#" aria-label="STACK inicio"><img className="stack-brand-logo" src="/assets/brand/stack-logo-home.png" width="784" height="238" alt="STACK" /><span className="stack-brand-tagline" aria-hidden="true"><img src="/assets/brand/stack-tagline.png" width="567" height="63" alt="" /></span></a>
     <nav aria-label="Principal"><a href="#equipos">Comprar un equipo</a><button data-sell>Vender mi equipo</button><a href="#trade-in">Trade In</a><a href="#proceso">Cómo funciona</a></nav>
     <div className="header-tools"><button className="icon-button" id="search-toggle" title="Buscar equipos" aria-label="Buscar equipos"><i data-lucide="search"></i></button><button className="header-quote" data-sell>Vender mi equipo</button><button className="icon-button mobile-menu" id="menu-toggle" title="Abrir menú" aria-label="Abrir menú" aria-expanded={false}><i data-lucide="menu"></i></button></div>
   </header>
@@ -29,7 +29,7 @@ export default function StorefrontShell({ children }: { children?: ReactNode }) 
   <footer className="site-footer">
     <div className="footer-inner">
       <div className="footer-main">
-        <div className="footer-brand"><a className="footer-logo" href="#" aria-label="STACK inicio">STACK<span>TECNOLOGÍA PREMIUM</span></a><p>Buenas historias.<br/>Mejores equipos.</p></div>
+        <div className="footer-brand"><a className="footer-logo" href="#" aria-label="STACK inicio"><img className="stack-brand-logo" src="/assets/brand/stack-logo-dark.png" width="784" height="238" alt="STACK · Tecnología Premium" /></a><p>Buenas historias.<br/>Mejores equipos.</p></div>
         <nav className="footer-nav" aria-label="Explorar STACK"><h3>Explora STACK</h3><a href="#equipos">Comprar un equipo</a><button data-sell>Vender mi equipo</button><a href="#trade-in">Trade-In</a><a href="#proceso">Cómo funciona</a></nav>
         <div className="footer-contact"><h3>Hablemos</h3><a className="footer-whatsapp" data-footer-whatsapp href="https://wa.me/525646746029" target="_blank" rel="noopener noreferrer"><span>WhatsApp<span className="footer-phone" data-footer-phone>56 4674 6029</span></span><i data-lucide="arrow-up-right"></i></a><a className="footer-social" href="https://www.facebook.com/p/STACK-Tecnolog%C3%ADa-premium-61588497751779/" target="_blank" rel="noopener noreferrer" aria-label="STACK en Facebook"><i data-lucide="facebook"></i><span>Encuéntranos en Facebook</span><i data-lucide="arrow-up-right"></i></a></div>
       </div>

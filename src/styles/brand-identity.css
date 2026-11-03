@@ -1,0 +1,58 @@
+/* Official RGB swatches and logo artwork from Logo STACK.pdf.
+   Keep layout, loading states and motion in the existing stylesheets. */
+body[data-theme=premium] .storefront-surface {
+  --brand-blue: #0049ff;
+  --brand-sky: #59a5dc;
+  --brand-slate: #515b62;
+  --brand-gray: #919ca1;
+  --brand-silver: #c5cdd0;
+  --accent: var(--brand-blue);
+  --accent-text: #fff;
+  --ink: #000;
+  --muted: var(--brand-slate);
+  --line: var(--brand-silver);
+  --footer-surface: #000;
+  --footer-focus: var(--brand-sky);
+}
+
+/* Keep the shared symbol and wordmark stationary; reveal only the tagline. */
+.site-header .logo { position: relative; }
+.site-header .stack-brand-logo { width: 168px; height: auto; }
+.site-header .logo .stack-brand-tagline {
+  display: block;
+  margin: 0;
+  position: absolute;
+  left: 29.2%;
+  top: 80%;
+  width: 70.8%;
+  overflow: hidden;
+  pointer-events: none;
+}
+.site-header .stack-brand-tagline img {
+  width: 100%;
+  height: auto;
+  opacity: 1;
+  visibility: visible;
+  transform: translateY(0);
+  transition: opacity 700ms cubic-bezier(.4, 0, .2, 1),
+    transform 700ms cubic-bezier(.4, 0, .2, 1),
+    visibility 0s linear 0ms;
+}
+body[data-view=home] .site-header .stack-brand-tagline img {
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(100%);
+  transition-delay: 0ms, 0ms, 700ms;
+}
+.footer-logo .stack-brand-logo { width: 224px; height: auto; }
+body[data-theme=premium] .hero-copy h1 { font-family: var(--font-body), sans-serif; }
+body[data-theme=premium] .trust-strip svg { color: var(--brand-sky); }
+
+@media (max-width: 760px) {
+  .site-header .stack-brand-logo { width: 148px; }
+  .footer-logo .stack-brand-logo { width: 200px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .site-header .stack-brand-tagline img { transition: none; }
+}
