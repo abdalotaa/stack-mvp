@@ -321,6 +321,7 @@ const motionUI = (() => {
     const rise = (selector: string, delay: number) => hero.querySelectorAll(selector).forEach((element, index) => {
       animateGraphic(element, [{ opacity: 0, transform: 'translateY(22px)' }, { opacity: 1, transform: 'none' }], { duration: 800, delay: base + delay + index * 90 });
     });
+    rise('.hero-copy .eyebrow', 500);
     rise('.hero-description', 700);
     rise('.hero-actions > *', 820);
     rise('.hero-note', 1000);
@@ -658,10 +659,33 @@ function updateResultCount() {
   if (count) {const total=matchingProducts().length;count.textContent=`${total} ${total===1?'equipo':'equipos'}${searchQuery ? ` · Búsqueda: “${searchQuery}”` : ''}`;}
 }
 
+  // A muted product film that ping-pongs (the file already holds the rewind). Plays only while visible;
+  // reduced motion shows a still frame instead of playing.
+  function productFilm({ base, className, stillAt, label }: { base: string; className: string; stillAt: number; label: string }) {
+    const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const video = document.createElement('video');
+    video.className = className;
+    video.muted = true; video.loop = true; video.playsInline = true; video.preload = still ? 'metadata' : 'auto';
+    video.poster = `${base}-poster.jpg`;
+    video.setAttribute('aria-label', label);
+    video.setAttribute('role', 'img');
+    video.innerHTML = `<source src="${base}.webm" type="video/webm"><source src="${base}.mp4" type="video/mp4">`;
+    if (still) video.addEventListener('loadedmetadata', () => { video.currentTime = stillAt; }, { once: true });
+    else {
+      const watcher = new IntersectionObserver(entries => entries.forEach(entry => {
+        if (entry.isIntersecting) video.play().catch(() => {}); else video.pause();
+      }), { threshold: .25 });
+      watcher.observe(video);
+      signal.addEventListener('abort', () => watcher.disconnect());
+    }
+    return video;
+  }
+
 function premiumContent() {
   const equipment = byId('equipos');
   setResponsiveImage(query<HTMLImageElement>('.hero-image'), 'assets/iphone-hero.png');
-  query('.hero-copy h1').innerHTML = 'Tecnología premium.<br>Una nueva historia.';
+  query('.hero-copy .eyebrow').textContent = 'Tecnología premium.';
+  query('.hero-copy h1').textContent = 'Una nueva historia.';
   query('.hero-description').innerHTML = 'Compra iPhone, iPad y Mac de segunda mano. <br>Compara sus detalles y encuentra tu próximo equipo.';
   query('.hero-actions .primary').innerHTML = `Explorar equipos ${icon('arrow-right')}`;
   query('.hero-actions .secondary').textContent = 'Vender mi equipo';
@@ -670,7 +694,15 @@ function premiumContent() {
   equipment.querySelector<HTMLElement>('.section-heading p:not(.eyebrow)')!.textContent = 'Compara modelos, capacidad, condición y precio. Todos los datos de esta selección son ilustrativos.';
   equipment.querySelector<HTMLElement>('.section-heading')!.insertAdjacentHTML('afterend', `<form class="catalog-search equipment-search"><label>${icon('search')}<input type="search" placeholder="Busca iPhone, iPad, Mac o una marca..." aria-label="Buscar en el catálogo"></label><button class="primary" type="submit">Buscar ${icon('arrow-right')}</button></form>`);
   equipment.querySelector<HTMLElement>('.product-grid')!.insertAdjacentHTML('beforebegin', `<div class="catalog-status"><span id="result-count" role="status" aria-live="polite"></span><span>Precios de ejemplo · MXN</span></div>`);
+  // The hero visual is a muted product film on a ping-pong loop (it plays forward, then rewinds).
+  const heroPhoto = query<HTMLElement>('.hero-image');
+  if (heroPhoto.tagName !== 'VIDEO') heroPhoto.replaceWith(productFilm({ base: '/assets/hero/stack-hero', className: 'hero-image hero-video', stillAt: 3.4, label: 'Un smartphone de gama alta con luz que recorre sus lentes sobre fondo negro' }));
+  // The sale band shows a laptop opening, same treatment.
+  const saleImage = document.querySelector<HTMLElement>('.sell-band > img');
+  if (saleImage) saleImage.replaceWith(productFilm({ base: '/assets/sell/stack-sell', className: 'sell-film', stillAt: 8.3, label: 'Una MacBook negra que se abre despacio sobre fondo oscuro' }));
   query('.trust-strip').insertAdjacentHTML('afterend', `<section class="family-strip" aria-label="Comprar por familia">${[['iPhone',photos.iphone15,'Siempre contigo'],['iPad',photos.ipadBlue,'Ideas sin límites'],['Mac',photos.work,'Potencia para crear'],['Windows',photos.laptop,'Trabajo a tu ritmo']].map(([name,image,description])=>`<a href="#equipos" data-filter="${name}"><img ${imageAttributes(image, '76px')} loading="lazy" alt="${name}, imagen de referencia"><span><strong>${name}</strong><small>${description}</small></span>${icon('arrow-right')}</a>`).join('')}</section>`);
+  // "Cómo funciona" already says what the proof points said (condition A, B or C; review in person), so they are not repeated.
+  query('.trust-strip').remove();
   query('.process').insertAdjacentHTML('beforebegin', `<section class="condition-guide section-wrap" id="condicion"><div class="section-heading"><div><h2>Seminuevo.<br>Conoce lo que compras.</h2><p>Compara la condición, consulta la batería y revisa las fotografías de cada equipo antes de decidir.</p></div></div><div class="grade-grid">${[['sparkles','Excelente','Una apariencia casi impecable. Puede presentar marcas mínimas de uso.','Para quienes cuidan cada detalle.'],['badge-check','Muy buena','Marcas ligeras en la carcasa. Un equipo con uso visible, sin daños estéticos importantes.','El equilibrio entre condición y precio.'],['scan-eye','Buena','Rayones o desgaste visible, descritos en la ficha. Las fotos deben mostrar cada detalle.','Más valor para lo que necesitas.']].map(([symbol,title,description,note])=>`<article>${icon(symbol)}<h3>${title}</h3><p>${description}</p><small>${note}</small></article>`).join('')}</div><p class="condition-footnote">La condición estética y el estado de batería se indican por separado. Las fichas de este mock muestran datos de ejemplo.</p></section><section class="inspection-section section-wrap"><div class="inspection-editorial"><img src="/assets/ipad-pencil.webp" width="678" height="452" decoding="async" alt="iPad Pro con Apple Pencil sobre fondo negro, imagen de referencia" loading="lazy"></div><div class="inspection-copy"><h2>Todo lo importante,<br>a la vista.</h2><p>Este es el protocolo de revisión propuesto para cada equipo en STACK.</p><ul>${[['scan-line','Pantalla y respuesta táctil'],['battery-charging','Batería y carga'],['camera','Cámaras, audio y micrófono'],['wifi','Conectividad y puertos'],['fingerprint','Biometría y estado de bloqueo'],['package-check','Condición y accesorios incluidos']].map(([symbol,title])=>`<li>${icon(symbol)}${title}</li>`).join('')}</ul></div></section>`);
   const steps = all('.process-grid article');
   const copy = [['search','Elige tu equipo','Filtra por familia o marca. Compara la capacidad, condición y batería en cada ficha.'],['messages-square','Confirma los detalles','Consulta disponibilidad, accesorios, cobertura y opciones de entrega antes de comprar.'],['package-check','Recibe y empieza','Conoce las condiciones de entrega y revisión. Tu siguiente historia comienza con un equipo listo para ti.']];
@@ -1586,7 +1618,7 @@ const StackMVP = (() => {
       : '';
     query('.hero').insertAdjacentHTML('beforebegin',modeBar);
     const merch=items.filter(p=>p.destacado||p.estado==='Vendido'&&p.mostrar_vendido).slice(0,4);
-    if(merch.length)query('.family-strip, .trust-strip').insertAdjacentHTML('afterend',`<section class="merch section-wrap"><div class="section-heading"><div><h2>Destacados de STACK.</h2></div></div><div class="merch-grid">${merch.map(p=>`<a href="${url(p)}" data-item-link="${p.id}"><span>${esc(p.estado==='Vendido'?status(p):p.etiqueta_comercial||'Destacado')}</span><strong>${esc(p.modelo)}</strong><small>${C.money(p.precio_publicacion)}</small></a>`).join('')}</div></section>`);
+    if(merch.length)query('.family-strip, .trust-strip').insertAdjacentHTML('afterend',`<section class="merch section-wrap"><div class="section-heading"><div><p class="eyebrow">SELECCIÓN STACK</p><h2>Destacados de STACK.</h2></div></div><div class="merch-grid" data-count="${merch.length}">${merch.map(p=>{const d=map(p);const sold=p.estado==='Vendido';return `<a class="merch-card" href="${url(p)}" data-item-link="${p.id}"><span class="merch-media"><img ${imageAttributes(esc(d.image),'(max-width: 760px) 90vw, 520px')} alt="${esc(d.name)}${StackService.mode()==='local'?', imagen de referencia':''}" loading="lazy"></span><span class="merch-body"><span class="merch-tag">${esc(sold?status(p):p.etiqueta_comercial||'Destacado')}</span><strong class="merch-name">${esc(d.name)}</strong>${d.spec?`<span class="merch-spec">${esc(d.spec)}</span>`:''}<span class="merch-price">${d.price}<small> MXN</small></span><span class="merch-cta">${sold?'Ver detalle':'Ver equipo'} ${icon('arrow-right')}</span></span></a>`;}).join('')}</div></section>`);
     renderIcons();
     motionUI.page(options);
   };
@@ -1696,7 +1728,7 @@ const StackMVP = (() => {
     };
     const deadline = setTimeout(finish, 3500);
     signal.addEventListener('abort', finish, { once: true });
-    Promise.allSettled([document.fonts.ready, primaryImage?.decode()]).then(finish);
+    Promise.allSettled([document.fonts.ready, primaryImage?.decode?.()]).then(finish);
     if (signal.aborted) finish();
   });
   if (signal.aborted) return;

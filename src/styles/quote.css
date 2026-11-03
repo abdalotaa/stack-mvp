@@ -68,7 +68,7 @@
 .summary-photos { margin-bottom: 16px; }
 .quote-estimate { padding: 24px; background: var(--surface); border-left: 3px solid var(--accent); margin: 24px 0 30px; }
 .quote-estimate > span { font-size:12px; font-weight: 600; color: var(--muted); }
-.quote-estimate > strong { display: block; font: 800 30px 'Manrope', sans-serif; margin-top: 10px; }
+.quote-estimate > strong { display: block; font: 800 30px var(--font-heading), sans-serif; margin-top: 10px; }
 .quote-estimate small { font-size: 12px; font-weight: 500; }
 .quote-estimate p { color: var(--muted); font-size:12px; margin-top: 12px; max-width: 500px; }
 .contact-title { font-size: 20px; }
