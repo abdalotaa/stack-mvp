@@ -52,7 +52,8 @@ export default function Storefront({ product, canonical, demo = false }: Storefr
     </StorefrontShell>
     </div>
     <div className={`storefront-loading${loading ? '' : ' is-ready'}`} role={loading ? 'status' : undefined} aria-hidden={!loading}>
-      <span className="storefront-loading-brand">STACK</span>
+      <span className="storefront-loading-brand"><img src="/assets/brand/vector/stack-horizontal-core-on-light.svg" width="190" height="61" alt="STACK" /></span>
+      <span className="storefront-loading-descriptor">TECNOLOGÍA PREMIUM</span>
       <span className="storefront-loading-label">Cargando tu próxima historia…</span>
       <span className="storefront-skeleton" aria-hidden="true"><i className="sk-hero" /><i className="sk-row"><i /><i /><i /></i></span>
     </div>

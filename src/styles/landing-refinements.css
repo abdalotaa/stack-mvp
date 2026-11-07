@@ -324,3 +324,14 @@ body:not(.dashboard-mode) :is(.sort-field select, #catalog-refine-form select, #
 @media (prefers-reduced-motion: reduce) { .storefront-loading, .storefront-loading.is-ready, .storefront-loading > * { transition: none; } }
 
 @media (max-width: 760px) { body:has(#catalog-refine-panel:not([hidden])) .mobile-bar { display: none !important; } }
+
+/* Descriptor follows the core logo without extending the loading screen. */
+.storefront-loading-brand img { display: block; width: 190px; height: auto; }
+.storefront-loading-descriptor { font-size: 10px; letter-spacing: .18em; color: var(--muted); animation: loading-descriptor 700ms ease both; }
+@keyframes loading-descriptor {
+  0%, 40% { opacity: 0; transform: translateY(4px); }
+  100% { opacity: 1; transform: translateY(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .storefront-loading-descriptor { animation: none; }
+}
