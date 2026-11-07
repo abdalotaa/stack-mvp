@@ -25,7 +25,7 @@ export default function Storefront({ product, canonical, demo = false }: Storefr
     });
     return () => { controller.abort(); reveal.current = undefined; };
   }, [demo]);
-  const title = product ? `${product.modelo} ${product.sku} | STACK` : 'STACK | Compra y vende tecnología';
+  const title = product ? `${product.modelo} | STACK` : 'STACK | Compra y vende tecnología';
   const description = product
     ? `${product.modelo} · Grado ${product.clasificacion} · ${product.estado}. Precio $${product.precio_publicacion} MXN.`
     : 'Cotiza tu equipo, agenda una visita y encuentra tecnología en STACK.';
