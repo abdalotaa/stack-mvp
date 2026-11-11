@@ -296,6 +296,27 @@ body:not(.dashboard-mode) :is(.sort-field select, #catalog-refine-form select, #
 .storefront-skeleton .sk-row i { height: 58px; }
 @keyframes sk-shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
 @media (prefers-reduced-motion: reduce) { .storefront-skeleton i { animation: none; } }
+
+/* Floating WhatsApp chat (retro 2 · Edgar): fixed bubble, bottom right. */
+.whatsapp-float {
+  position: fixed; right: 22px; bottom: 22px; z-index: 40;
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 56px; height: 56px; border-radius: 50%;
+  background: #25d366; color: #fff;
+  box-shadow: 0 10px 28px rgba(18, 44, 32, .35), 0 2px 8px rgba(18, 44, 32, .25);
+  transition: transform 180ms var(--ease-out, ease), box-shadow 180ms ease;
+}
+.whatsapp-float svg { width: 28px; height: 28px; }
+.whatsapp-float:hover { transform: translateY(-3px) scale(1.05); box-shadow: 0 16px 34px rgba(18, 44, 32, .4), 0 4px 10px rgba(18, 44, 32, .28); }
+.whatsapp-float:active { transform: scale(.96); }
+.whatsapp-float[hidden] { display: none; }
+@media (max-width: 760px) {
+  /* Stay above the fixed action bars of the home and product views. */
+  body[data-view=home] .whatsapp-float, body[data-view=product] .whatsapp-float { bottom: calc(86px + env(safe-area-inset-bottom)); }
+  .whatsapp-float { right: 16px; width: 52px; height: 52px; }
+}
+@media (prefers-reduced-motion: reduce) { .whatsapp-float, .whatsapp-float:hover { transition: none; transform: none; } }
+
 @media (max-width: 760px) {
   :root { --sticky-top: 72px; }
   body[data-view=home] .mobile-bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; display: flex; gap: 10px; padding: 10px 14px calc(10px + env(safe-area-inset-bottom)); background: #ffffffee; backdrop-filter: blur(14px); border-top: 1px solid #e3e7ee; }
