@@ -39,12 +39,7 @@ body[data-theme=premium] .storefront-surface {
     transform 700ms cubic-bezier(.4, 0, .2, 1),
     visibility 0s linear 0ms;
 }
-body[data-view=home] .site-header .stack-brand-tagline img {
-  opacity: 0;
-  visibility: hidden;
-  transform: translateY(100%);
-  transition-delay: 0ms, 0ms, 700ms;
-}
+/* Retro 2 (Edgar): the tagline also shows on the main menu / home view. */
 .footer-logo .stack-brand-logo { width: 224px; height: auto; }
 body[data-theme=premium] .hero-copy h1 { font-family: var(--font-body), sans-serif; }
 body[data-theme=premium] .trust-strip svg { color: var(--brand-sky); }
