@@ -1,0 +1,126 @@
+<!doctype html>
+<meta charset="utf-8"><style data-dc-design-system-vars>@layer{:root{--brand-blue:#0049ff;--brand-sky:#59a5dc;--brand-black:#000000;--brand-slate:#515b62;--brand-gray:#919ca1;--brand-silver:#c5cdcf;--brand-white:#ffffff;--campaign-lime:#b1dd00;--campaign-forest:#0d2c16;--surface:#ffffff;--surface-soft:#f5f5f7;--surface-slate:#515b62;--ink:#000000;--text-muted:#515b62;--line:#c5cdcf;--line-strong:#515b62;--accent:#0049ff;--on-accent:#ffffff;--focus:#0049ff;--space-1:4px;--space-2:8px;--space-3:12px;--space-4:16px;--space-6:24px;--space-8:32px;--space-12:48px;--space-16:64px;--radius-sm:4px;--radius-md:8px;--radius-pill:999px;--font-display:Montserrat, "Helvetica Neue", Arial, sans-serif;--font-body:Montserrat, "Helvetica Neue", Arial, sans-serif;--text-display:800 56px/58px var(--font-display);--text-headline:800 36px/40px var(--font-display);--text-lead-in:300 28px/36px var(--font-display);--text-title:700 24px/32px var(--font-body);--text-body:400 16px/26px var(--font-body);--text-body-strong:700 16px/26px var(--font-body);--text-caption:500 13px/20px var(--font-body);--text-eyebrow:700 12px/16px var(--font-body);}}</style>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Panel STACK · Inventario</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@300;400;500;600;700;800&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#0049ff}a:hover{color:#0036bd}
+button{font-family:inherit;cursor:pointer}
+input{font-family:inherit}
+</style>
+</helmet>
+<div style="min-height: 1080px; background: #f5f5f7; font-family: Montserrat, 'Helvetica Neue', Arial, sans-serif; color: #000000;">
+
+  <header style="background: #000000; color: #ffffff; padding: 0 48px; display: flex; flex-wrap: wrap; align-items: center; gap: 32px; min-height: 76px;">
+    <a href="Main.dc.html" aria-label="STACK inicio" style="display: flex; align-items: center;"><img src="./assets/8ed1393a87d7ffca199a639ce1091a9c.svg" alt="STACK" style="height: 40px; width: auto; display: block;"></a>
+    <nav aria-label="Panel" style="display: flex; flex-wrap: wrap; gap: 28px; flex: 1 1 auto;">
+      <a href="Main.dc.html" style="color: #919ca1; text-decoration: none; font-size: 12px; font-weight: 700; letter-spacing: 0.14em; padding: 28px 0 24px; border-bottom: 2px solid transparent;">HOY</a>
+      <a href="Operaciones.dc.html" style="color: #919ca1; text-decoration: none; font-size: 12px; font-weight: 700; letter-spacing: 0.14em; padding: 28px 0 24px; border-bottom: 2px solid transparent;">OPERACIONES <span style="color: #59a5dc;">4</span></a>
+      <a href="Inventario.dc.html" aria-current="page" style="color: #ffffff; text-decoration: none; font-size: 12px; font-weight: 700; letter-spacing: 0.14em; padding: 28px 0 24px; border-bottom: 2px solid #59a5dc;">INVENTARIO</a>
+      <a href="#" style="color: #919ca1; text-decoration: none; font-size: 12px; font-weight: 700; letter-spacing: 0.14em; padding: 28px 0 24px; border-bottom: 2px solid transparent;">PRECIOS</a>
+      <a href="#" style="color: #919ca1; text-decoration: none; font-size: 12px; font-weight: 700; letter-spacing: 0.14em; padding: 28px 0 24px; border-bottom: 2px solid transparent;">AJUSTES</a>
+    </nav>
+    <label style="display: flex; align-items: center; gap: 10px; height: 44px; padding: 0 14px; border: 1px solid #515b62; border-radius: 4px; background: #14171a; color: #919ca1; min-width: 300px; font-size: 13px;">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg>
+      <input type="search" aria-label="Buscar" placeholder="Cliente, folio o SKU" style="flex: 1; background: transparent; border: 0; outline: 0; color: #ffffff; font-size: 13px;">
+      <span style="font-size: 11px; font-weight: 600; border: 1px solid #515b62; border-radius: 4px; padding: 2px 6px;">⌘K</span>
+    </label>
+    <button type="button" style="height: 44px; padding: 0 20px; border: 0; border-radius: 8px; background: #59a5dc; color: #000000; font-size: 12px; font-weight: 800; letter-spacing: 0.14em;">+ NUEVO</button>
+  </header>
+
+  <section style="padding: 40px 48px 24px; display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 24px;">
+    <div>
+      <p style="margin: 0; font-size: 28px; line-height: 36px; font-weight: 300; color: #515b62;">Lo que tienes a la venta.</p>
+      <h1 style="margin: 4px 0 0; font-size: 36px; line-height: 40px; font-weight: 800;">{{shown}} EQUIPOS · {{value}}.</h1>
+    </div>
+    <div style="display: flex; flex-wrap: wrap; gap: 8px;">
+      <sc-for list="{{filters}}" as="f" hint-placeholder-count="5">
+        <button type="button" onClick="{{f.pick}}" aria-pressed="{{f.on}}" style="height: 40px; padding: 0 18px; border-radius: 999px; border: 1px solid {{f.border}}; background: {{f.bg}}; color: {{f.color}}; font-size: 13px; font-weight: 600;">{{f.label}} <span style="opacity: 0.7;">{{f.count}}</span></button>
+      </sc-for>
+    </div>
+  </section>
+
+  <main style="padding: 0 48px 64px;">
+    <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 16px;">
+      <sc-for list="{{items}}" as="it" hint-placeholder-count="8">
+        <article style="background: #ffffff; border: 1px solid #c5cdcf; border-radius: 8px; overflow: hidden; display: flex; flex-direction: column;">
+          <div style="position: relative; height: 190px; background: #f5f5f7; display: flex; align-items: center; justify-content: center;">
+            <img src="{{it.img}}" alt="{{it.model}}" style="max-width: 78%; max-height: 160px; object-fit: contain;">
+            <span style="position: absolute; top: 12px; left: 12px; height: 26px; padding: 0 10px; border-radius: 999px; background: #000000; color: #ffffff; font-size: 11px; font-weight: 700; letter-spacing: 0.14em; display: inline-flex; align-items: center;">GRADO {{it.cond}}</span>
+            <sc-if value="{{it.flag}}" hint-placeholder-val="{{false}}">
+              <span style="position: absolute; top: 12px; right: 12px; height: 26px; padding: 0 10px; border-radius: 999px; background: #ffffff; border: 1px solid #515b62; color: #000000; font-size: 11px; font-weight: 700; letter-spacing: 0.14em; display: inline-flex; align-items: center;">{{it.flag}}</span>
+            </sc-if>
+          </div>
+          <div style="padding: 18px; display: flex; flex-direction: column; gap: 8px; flex: 1;">
+            <span style="font-size: 11px; font-weight: 700; letter-spacing: 0.14em; color: #515b62;">{{it.sku}}</span>
+            <span style="font-size: 20px; line-height: 26px; font-weight: 700;">{{it.model}}</span>
+            <span style="font-size: 13px; line-height: 20px; color: #515b62;">{{it.specLabel}} <b style="color: #000000;">{{it.spec}}</b></span>
+            <div style="margin-top: auto; padding-top: 12px; display: flex; align-items: baseline; justify-content: space-between;">
+              <span style="font-size: 24px; font-weight: 800;">{{it.price}}</span>
+              <span style="font-size: 13px; font-weight: 700; color: {{it.ageColor}};">{{it.days}} días</span>
+            </div>
+            <div style="height: 4px; border-radius: 999px; background: #f5f5f7; overflow: hidden;" aria-hidden="true">
+              <div style="height: 4px; width: {{it.ageWidth}}; background: {{it.ageColor}};"></div>
+            </div>
+            <div style="display: flex; gap: 8px; margin-top: 8px;">
+              <button type="button" style="flex: 1; height: 44px; border: 0; border-radius: 8px; background: #0049ff; color: #ffffff; font-size: 13px; font-weight: 700;">Vender</button>
+              <button type="button" style="flex: 1; height: 44px; border: 1px solid #515b62; border-radius: 8px; background: #ffffff; color: #000000; font-size: 13px; font-weight: 600;">Editar</button>
+            </div>
+          </div>
+        </article>
+      </sc-for>
+    </div>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1080}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { filter: 'Todos' }; }
+  renderVals() {
+    const all = [
+      { sku: 'STK000007', model: 'iPhone 14', cond: 'B', spec: '128 GB | Batería: 84 %', price: 8990, days: 31, img: './assets/eb6cd7ebc94e833ff988e34c113f03a5.webp', flag: '2/5 FOTOS' },
+      { sku: 'STK000001', model: 'MacBook Pro 13″', cond: 'B', spec: 'M1 · 256 GB | Batería: 88 %', price: 12490, days: 24, img: './assets/f19d8fc960583c8f1bb64d136f2e53e0.webp', flag: '' },
+      { sku: 'STK000010', model: 'iPad Pro 11″', cond: 'B', spec: '128 GB | Wi-Fi', price: 13990, days: 22, img: './assets/fe4b587d8eb25b3a2b123af4dbfdc206.webp', flag: 'OCULTO' },
+      { sku: 'STK000002', model: 'Dell ultraligera', cond: 'B', spec: 'i5 · 512 GB | RAM: 16 GB', price: 8990, days: 19, img: './assets/b46e6c2b565496414c30f30d8504789f.webp', flag: '' },
+      { sku: 'STK000005', model: 'iPhone 13 Pro', cond: 'B', spec: '256 GB | Batería: 86 %', price: 16490, days: 15, img: './assets/33704bfebffdd34c366f53e488adedbd.webp', flag: '' },
+      { sku: 'STK000003', model: 'MacBook Air', cond: 'B', spec: 'M1 · 256 GB | Batería: 91 %', price: 10490, days: 12, img: './assets/15f68ef732c258e3b392217ea7afbda0.webp', flag: 'APARTADO' },
+      { sku: 'STK000009', model: 'iPad Air', cond: 'A', spec: '64 GB | Batería: 95 %', price: 9490, days: 6, img: './assets/1a1ae1933400bf2c39e42cdd77619040.webp', flag: '' },
+      { sku: 'STK000006', model: 'iPhone 15', cond: 'A', spec: '128 GB | Batería: 98 %', price: 11990, days: 3, img: './assets/da8f2c912dfb1f5a9918fa4eb7c3a0fd.webp', flag: '' }
+    ];
+    const tests = {
+      'Todos': () => true,
+      'Detenidos': i => i.days >= 18,
+      'Apartados': i => i.flag === 'APARTADO',
+      'Sin fotos': i => i.flag === 'OCULTO' || i.flag === '2/5 FOTOS',
+      'Grado A': i => i.cond === 'A'
+    };
+    const f = this.state.filter;
+    const list = all.filter(tests[f]);
+    const money = n => '$' + n.toLocaleString('en-US');
+    const items = list.map(i => ({
+      sku: i.sku, model: i.model, cond: i.cond, img: i.img, flag: i.flag,
+      specLabel: 'Memoria:', spec: i.spec, price: money(i.price), days: String(i.days),
+      ageColor: i.days >= 18 ? '#c0262d' : i.days >= 11 ? '#a15c00' : '#137a3f',
+      ageWidth: Math.min(100, Math.round(i.days / 31 * 100)) + '%'
+    }));
+    const filters = Object.keys(tests).map(label => {
+      const on = label === f;
+      return { label, count: String(all.filter(tests[label]).length), on: on ? 'true' : 'false', bg: on ? '#0049ff' : 'transparent', color: on ? '#ffffff' : '#000000', border: on ? '#0049ff' : '#515b62', pick: () => this.setState({ filter: label }) };
+    });
+    return { items, filters, shown: String(list.length), value: money(list.reduce((s, i) => s + i.price, 0)) };
+  }
+}
+</script>
+</body>
+</html>

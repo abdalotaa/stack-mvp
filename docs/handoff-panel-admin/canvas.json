@@ -1,0 +1,67 @@
+{
+  "artboards": [
+    {
+      "file": "Main.dc.html",
+      "x": 0,
+      "y": 0,
+      "w": 1440,
+      "h": 1080,
+      "title": "01 · Hoy",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    {
+      "file": "Operaciones.dc.html",
+      "x": 1520,
+      "y": 0,
+      "w": 1440,
+      "h": 1080,
+      "title": "02 · Operaciones (tablero)",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    {
+      "file": "Inventario.dc.html",
+      "x": 3040,
+      "y": 0,
+      "w": 1440,
+      "h": 1080,
+      "title": "03 · Inventario",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    {
+      "file": "Ficha.dc.html",
+      "x": 0,
+      "y": 1200,
+      "w": 1440,
+      "h": 1000,
+      "title": "04 · Ficha de operación",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    {
+      "file": "Movil.dc.html",
+      "x": 1520,
+      "y": 1200,
+      "w": 390,
+      "h": 844,
+      "title": "05 · Móvil · Hoy",
+      "is_interactive": true
+    }
+  ],
+  "annotations": [
+    {
+      "id": "titulo",
+      "x": 0,
+      "y": -300,
+      "w": 240,
+      "maxW": 4480,
+      "text": "Panel STACK · propuesta de rediseño",
+      "kind": "title1"
+    }
+  ],
+  "launch": {
+    "view": "canvas"
+  }
+}
