@@ -15,10 +15,11 @@ import '../src/styles/not-found.css';
 import '../src/styles/product-actions.css';
 import '../src/styles/customer-experience.css';
 import '../src/styles/brand-identity.css';
+import '../src/styles/panel.css';
 
 // One family for the whole brand: the logo and the social pieces are set in Montserrat.
 const brandFont = Montserrat({ subsets: ['latin'], display: 'swap' });
 
 export default function App({ Component, pageProps }: AppProps) {
-  return <><style jsx global>{`:root { --font-body: ${brandFont.style.fontFamily}; --font-heading: ${brandFont.style.fontFamily}; }`}</style><Component {...pageProps} /></>;
+  return <><style jsx global>{`:root { --font-body: ${brandFont.style.fontFamily}; --font-heading: ${brandFont.style.fontFamily}; --font-panel: ${brandFont.style.fontFamily}; }`}</style><Component {...pageProps} /></>;
 }
