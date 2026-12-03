@@ -20,3 +20,7 @@ test('La referencia elegida respeta la condición cuando existe en el catálogo'
   const [g]=groupModels([{familia:'iPhone',marca:'Apple',box_id:'a',modelo:'iPhone 15',capacidad:'128GB',clasificacion:'A'},{familia:'iPhone',marca:'Apple',box_id:'b',modelo:'iPhone 15',capacidad:'128GB',clasificacion:'B'}]);
   assert.equal(pickVariantForGrade(g,'128 GB','','','B')?.box_id,'b');
 });
+test('La ruta del servidor filtra con la misma búsqueda (sin tipo de equipo también)',()=>{
+  const rows=[{familia:'iPhone',marca:'Apple',box_id:'x',modelo:'iPhone 15',capacidad:'128GB'}];
+  assert.equal(searchModels(rows,'iphone','').groups.length,1);
+});

@@ -104,7 +104,7 @@ async function api(req: IncomingMessage,u: URL){
     const filter=q.split(/\s+/).filter(Boolean).slice(0,5).map(w=>'&modelo=ilike.'+encodeURIComponent('*'+w+'*')).join('');
     const route=`catalogo_precios?select=box_id,marca,modelo,familia,capacidad,clasificacion,categoria,requiere_revision${filter}&or=(capacidad.neq.,familia.eq.Consolas)&familia=${family?'eq.'+encodeURIComponent(family):'in.('+customerEquipmentFamilies.join(',')+')'}&order=box_id.asc`;
     const rows:DataRecord[]=[];for(let offset=0;offset<3000;){const page=await rest<DataRecord[]>(`${route}&limit=500&offset=${offset}`);rows.push(...page);if(page.length<500)break;offset+=page.length;}
-    return searchModels(rows.filter(sourceEquipmentReference).filter(customerEquipmentReference).map(r=>({...publicReference(r),modelo:customerModelName(r)})),'',family);
+    return searchModels(rows.filter(sourceEquipmentReference).filter(customerEquipmentReference).map(r=>({...publicReference(r),modelo:customerModelName(r)})),q,family);
   }
   if(route==='referencias'&&method==='GET'){
     const q=(u.searchParams.get('q')||'').slice(0,100).replace(/[%*_,()\\]/g,' ').trim(),family=u.searchParams.get('familia')||'',page=Math.max(0,Math.min(2000,Number(u.searchParams.get('page'))||0));
