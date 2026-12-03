@@ -19,8 +19,13 @@ export function isLocalPrivacyMock(config: PrivacyConfig, req: IncomingMessage):
   } catch { return false; }
 }
 
+const isExactMock = (config: PrivacyConfig) => config.version_privacidad === 'mock-local-v1'
+  && config.privacidad.startsWith('(ESTO ES UN MOCK)') && config.privacidad.trimEnd().endsWith('(ESTO ES UN MOCK)');
+
 export function canUsePrivacy(config: PrivacyConfig, req: IncomingMessage): boolean {
   if (config.version_privacidad.startsWith('mock-') || config.privacidad.includes('(ESTO ES UN MOCK)')) {
+    // Prueba pública con usuarios: solo con el interruptor explícito del despliegue y el aviso de prueba exacto.
+    if (process.env.STACK_ALLOW_PUBLIC_PRIVACY_MOCK === 'true' && isExactMock(config)) return true;
     return isLocalPrivacyMock(config, req);
   }
   return config.legal_aprobado === true && !!config.privacidad.trim()
