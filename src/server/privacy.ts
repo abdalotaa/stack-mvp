@@ -22,11 +22,16 @@ export function isLocalPrivacyMock(config: PrivacyConfig, req: IncomingMessage):
 const isExactMock = (config: PrivacyConfig) => config.version_privacidad === 'mock-local-v1'
   && config.privacidad.startsWith('(ESTO ES UN MOCK)') && config.privacidad.trimEnd().endsWith('(ESTO ES UN MOCK)');
 
+/** Aviso de prueba permitido: en local, o en la prueba pública con el interruptor explícito. */
+export function allowsPrivacyMock(config: PrivacyConfig, req: IncomingMessage): boolean {
+  if (process.env.STACK_ALLOW_PUBLIC_PRIVACY_MOCK === 'true' && isExactMock(config)) return true;
+  return isLocalPrivacyMock(config, req);
+}
+
 export function canUsePrivacy(config: PrivacyConfig, req: IncomingMessage): boolean {
   if (config.version_privacidad.startsWith('mock-') || config.privacidad.includes('(ESTO ES UN MOCK)')) {
     // Prueba pública con usuarios: solo con el interruptor explícito del despliegue y el aviso de prueba exacto.
-    if (process.env.STACK_ALLOW_PUBLIC_PRIVACY_MOCK === 'true' && isExactMock(config)) return true;
-    return isLocalPrivacyMock(config, req);
+    return allowsPrivacyMock(config, req);
   }
   return config.legal_aprobado === true && !!config.privacidad.trim()
     && !!config.version_privacidad && config.version_privacidad !== 'pendiente';

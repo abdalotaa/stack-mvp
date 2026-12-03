@@ -7,7 +7,7 @@ import { availableAppointmentSlots, availableSlotsByDay, normalizeQuoteResult } 
 // STACK API rules, called by Next.js. Secrets stay in the server environment.
 import crypto from 'node:crypto';
 import { describeSupabaseError } from './supabase-errors.ts';
-import { canUsePrivacy, isLocalPrivacyMock } from './privacy.ts';
+import { allowsPrivacyMock, canUsePrivacy } from './privacy.ts';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import C, { type Config, type Reference } from '../lib/core.ts';
 import type { DataRecord, HttpError } from '../types/runtime.ts';
@@ -149,7 +149,7 @@ async function api(req: IncomingMessage,u: URL){
         tipo_operacion:b.preferencia_recepcion_valor==='Trade-In'?'Trade-In':'Venta a STACK',consentimiento_version:c.version_privacidad};
     }
     const payload={...pick(b,['tipo','inventario_id','fecha_hora','lugar','preferencia_recepcion_valor']),cliente_nombre:b.contact.nombre.trim(),cliente_whatsapp:b.contact.whatsapp,
-      consentimiento_version:c.version_privacidad,mock_local:isLocalPrivacyMock(c,req),solicitud_publica_id:b.solicitud_id,solicitud_publica_hash:fingerprint,monto_visto:b.monto_visto??null};
+      consentimiento_version:c.version_privacidad,mock_local:allowsPrivacyMock(c,req),solicitud_publica_id:b.solicitud_id,solicitud_publica_hash:fingerprint,monto_visto:b.monto_visto??null};
     const saved=await rest<DataRecord>('rpc/enviar_solicitud_cliente_stack',{p_datos:payload,p_cotizacion:quote},'POST');
     return {...pick(saved,['id','cotizacion_id','fecha_hora','lugar','duracion_minutos','estado_cita','tipo','preferencia_recepcion_valor','inventario_id']),seguimiento_access:signRequestAccess(id(saved.id),BOOKING_SECRET)};
   }
@@ -197,7 +197,7 @@ async function api(req: IncomingMessage,u: URL){
     if(!(await availability(b.fecha_hora.slice(0,10),b.lugar,c)).includes(b.fecha_hora.slice(11,16)))throw new Error('Horario no disponible.');
     if(b.tipo!=='Compra'&&!['Efectivo','Transferencia','Trade-In'].includes(b.preferencia_recepcion_valor))throw new Error('Selecciona forma de pago.');
     if(b.preferencia_recepcion_valor==='Trade-In')id(b.inventario_id);
-    const payload=pick(b,['cotizacion_id','inventario_id','fecha_hora','lugar','preferencia_recepcion_valor','tipo','cliente_nombre','cliente_whatsapp']);payload.ajuste_plaza=b.lugar==='Tienda STACK'?0:Number(c.ajuste_plaza);payload.duracion_minutos=Number(c.duracion_cita);payload.consentimiento_version=c.version_privacidad;payload.mock_local=isLocalPrivacyMock(c,req);
+    const payload=pick(b,['cotizacion_id','inventario_id','fecha_hora','lugar','preferencia_recepcion_valor','tipo','cliente_nombre','cliente_whatsapp']);payload.ajuste_plaza=b.lugar==='Tienda STACK'?0:Number(c.ajuste_plaza);payload.duracion_minutos=Number(c.duracion_cita);payload.consentimiento_version=c.version_privacidad;payload.mock_local=allowsPrivacyMock(c,req);
     const result=await rest<DataRecord>('rpc/reservar_cita_stack',{p_datos:payload},'POST');return result;
   }
   if(route==='eventos'&&method==='POST'){
