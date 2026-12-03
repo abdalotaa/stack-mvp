@@ -1301,8 +1301,39 @@ const StackAdmin = (() => {
     const op=ops.find(o=>o.id===id);
     return renderFicha(snapshot,op,{details:op?.quote?operationDetails(op.quote,snapshot):'',review:op?.quote?reviewForm(op.quote):'',schedule:scheduleForm(),busy});
   }
-  async function render(cached=false){if(signal.aborted)return;
-    try{if(!(cached&&data))data=await StackService.admin();}catch(err){root.innerHTML=`<div class="dashboard-login"><div class="admin-login"><a href="#equipos" class="quote-exit">Volver a STACK</a><h1>Acceso de administración</h1><p class="admin-intro">Edgar y usuarios autorizados.</p><form id="login-form">${field('email','Correo','','email','required autocomplete="username"')}${field('password','Contraseña','','password','required autocomplete="current-password"')}<button class="primary">Entrar</button><p class="form-error" role="alert">${e(error||errorMessage(err))}</p></form></div></div>`;return;}
+  // Pantalla de carga del panel: la misma cortina de marca que la portada.
+  let veilShownAt=0,veilTimer:ReturnType<typeof setTimeout>|undefined;
+  function showAdminLoader(label='Preparando tu panel…'){
+    clearTimeout(veilTimer);let veil=document.getElementById('admin-loading');
+    if(!veil){veil=document.createElement('div');veil.id='admin-loading';veil.className='storefront-loading admin-loading';document.body.append(veil);signal.addEventListener('abort',()=>veil?.remove(),{once:true});}
+    veil.classList.remove('is-ready');veil.setAttribute('role','status');veil.setAttribute('aria-live','polite');veil.removeAttribute('aria-hidden');
+    veil.innerHTML=`<span class="storefront-loading-brand"><img src="/assets/brand/vector/stack-horizontal-core-on-light.svg" width="190" height="61" alt="STACK" /></span><span class="storefront-loading-descriptor">PANEL DE OPERACIÓN</span><span class="storefront-loading-label">${e(label)}</span><span class="storefront-skeleton admin-skeleton" aria-hidden="true"><i class="sk-row"><i></i><i></i><i></i><i></i></i><i class="sk-hero"></i></span>`;
+    veilShownAt=performance.now();
+  }
+  function hideAdminLoader(){
+    const veil=document.getElementById('admin-loading');if(!veil)return;
+    const wait=Math.max(0,550-(performance.now()-veilShownAt));
+    veilTimer=setTimeout(()=>{veil.classList.add('is-ready');veil.removeAttribute('role');veil.setAttribute('aria-hidden','true');veilTimer=setTimeout(()=>veil.remove(),900);},wait);
+  }
+  let loginEmail='',justLoggedIn=false;
+  function loginView(err:unknown){
+    let session=false;try{session=!!sessionStorage.getItem('stack_token');}catch{/* Sin almacenamiento no hay sesión previa. */}
+    const message=error||(session?errorMessage(err):'');
+    return `<div class="admin-auth"><aside class="admin-auth-brand"><a href="#equipos" class="admin-auth-back">${icon('arrow-left')}Volver a STACK</a><img class="admin-auth-logo" src="/assets/brand/vector/stack-horizontal-on-black.svg" width="190" height="61" alt="STACK · Tecnología Premium"><div class="admin-auth-copy"><p class="admin-auth-eyebrow">Panel de operación</p><p class="admin-auth-claim">Buenas historias.<br>Mejores equipos.</p><p class="admin-auth-sub">Solicitudes, agenda, inventario y precios en un solo lugar.</p></div><img class="admin-auth-photo" src="/assets/macbook-dark.webp" alt="" aria-hidden="true" width="640" height="400"><span class="admin-auth-wordmark" aria-hidden="true">STACK<span></span></span></aside><section class="admin-auth-panel" aria-labelledby="admin-auth-title"><div class="admin-auth-card"><img class="admin-auth-mobile-logo" src="/assets/brand/vector/stack-horizontal-core-on-light.svg" width="150" height="48" alt="STACK"><a href="#equipos" class="admin-auth-mobile-back">${icon('arrow-left')}Volver a STACK</a><h1 id="admin-auth-title">Inicia sesión</h1><p class="admin-auth-intro">Acceso exclusivo para el equipo de STACK.</p><form id="login-form" class="admin-auth-form"><label class="auth-field"><span class="auth-label">Correo</span><span class="auth-input">${icon('mail')}<input name="email" type="email" required autocomplete="username" inputmode="email" autocapitalize="none" spellcheck="false" placeholder="nombre@correo.com" value="${e(loginEmail)}" ${message?'aria-invalid="true"':''} aria-describedby="auth-error"></span></label><label class="auth-field"><span class="auth-label">Contraseña</span><span class="auth-input">${icon('lock')}<input name="password" type="password" required autocomplete="current-password" placeholder="Tu contraseña" ${message?'aria-invalid="true"':''} aria-describedby="auth-error auth-caps"><button type="button" class="auth-toggle" data-toggle-password aria-label="Mostrar contraseña" aria-pressed="false">${icon('eye')}</button></span></label><p class="auth-caps" id="auth-caps" hidden>${icon('arrow-big-up')}Bloq Mayús está activado.</p><p class="auth-error" id="auth-error" role="alert" ${message?'':'hidden'}>${message?icon('circle-alert'):''}<span>${e(message)}</span></p><button class="auth-submit"><span>Entrar al panel</span>${icon('arrow-right')}</button></form><p class="auth-foot">${icon('shield-check')}Conexión cifrada · Solo cuentas autorizadas</p></div></section></div>`;
+  }
+  root.addEventListener('click',event=>{
+    const toggle=(event.target as Element).closest<HTMLButtonElement>('[data-toggle-password]');if(!toggle)return;
+    const input=toggle.parentElement?.querySelector<HTMLInputElement>('input')!;const visible=input.type==='password';
+    input.type=visible?'text':'password';toggle.setAttribute('aria-pressed',String(visible));toggle.setAttribute('aria-label',visible?'Ocultar contraseña':'Mostrar contraseña');toggle.innerHTML=icon(visible?'eye-off':'eye');renderIcons();input.focus();
+  },{signal});
+  for(const type of ['keydown','keyup'] as const)root.addEventListener(type,event=>{const target=event.target as HTMLInputElement;if(target.name!=='password'||!target.closest('#login-form'))return;const caps=root.querySelector<HTMLElement>('#auth-caps');if(caps)caps.hidden=!(event as KeyboardEvent).getModifierState?.('CapsLock');},{signal});
+  async function render(cached=false){
+    const veil=!(cached&&data)&&!data&&!signal.aborted&&location.hash.startsWith('#admin')&&(justLoggedIn||!root.querySelector('#login-form'));
+    if(veil)showAdminLoader(justLoggedIn?'Entrando a tu panel…':undefined);justLoggedIn=false;
+    try{await paint(cached);}finally{if(root.querySelector('#login-form'))renderIcons();if(veil)hideAdminLoader();}
+  }
+  async function paint(cached=false){if(signal.aborted)return;
+    try{if(!(cached&&data))data=await StackService.admin();}catch(err){root.innerHTML=loginView(err);return;}
     const parts=location.hash.split('/'),requested=parts[1]||'hoy',tab=tabs.some(([k])=>k===requested)?requested:'hoy',title=tabs.find(([k])=>k===tab)?.[1] || 'Hoy',sub=parts[2]||'',sub2=parts[3]||'';
     if(tab==='precios'&&!masterDraft&&!parsed){const key=JSON.stringify([priceQuery,pricePage,priceFamily]);if(key!==priceKey){try{const page=await StackService.priceCatalog(priceQuery,pricePage,priceFamily,true);priceRows=page.items;priceMore=page.hasMore;priceKey=key;}catch(err){error=errorMessage(err);}}}
     const pathKey=[tab,sub].join('/');if(lastPath&&pathKey!==lastPath){notice='';error='';}lastPath=pathKey;
@@ -1395,7 +1426,7 @@ const StackAdmin = (() => {
         for(;masterOffset<masterDraft.rows.length;){const batch=masterDraft.rows.slice(masterOffset,masterOffset+1000);await StackService.importCatalog(batch);masterOffset+=batch.length;const progress=root.querySelector('#master-progress');if(progress)progress.textContent=`${masterOffset.toLocaleString('es-MX')} de ${masterDraft.rows.length.toLocaleString('es-MX')} referencias guardadas.`;}
         notice=`${masterOffset.toLocaleString('es-MX')} referencias importadas. Se excluyeron ${masterDraft.excluded.length.toLocaleString('es-MX')} filas.`;masterDraft=null;masterSummary=null;masterOffset=0;priceKey='';return;
       }
-      if(form.id==='login-form'){await StackService.login(f.email,f.password);}else{const snapshot=data;if(!snapshot)throw new Error('Carga el panel antes de guardar.');
+      if(form.id==='login-form'){loginEmail=f.email;const submit=form.querySelector<HTMLButtonElement>('.auth-submit');if(submit){submit.disabled=true;submit.classList.add('is-busy');submit.querySelector('span')!.textContent='Entrando…';}await StackService.login(f.email,f.password);loginEmail='';justLoggedIn=true;}else{const snapshot=data;if(!snapshot)throw new Error('Carga el panel antes de guardar.');
       if(form.id==='finish-operation-form'){if(!finishingQuoteId)throw new Error('Selecciona una operación.');await StackService.completeOperation(finishingQuoteId,{monto_compra:Number(f.monto_compra),precio_publicacion:Number(f.precio_publicacion),forma_pago:f.forma_pago,expected_credit:Number(f.expected_credit),expected_difference:Number(f.expected_difference)});finishingQuoteId=null;notice='Operación concretada. Inventario y visita registrados. Revisa la ficha del producto recibido antes de publicarlo.';}
       if(form.id==='close-operation-form'){
         if(!closingOperation)throw new Error('Selecciona una operación.');
