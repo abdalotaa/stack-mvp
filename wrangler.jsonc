@@ -1,0 +1,11 @@
+{
+  // Cloudflare Workers (OpenNext) para STACK. Las variables de Supabase se
+  // configuran como secretos en el panel de Cloudflare, nunca aquí.
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "stack-mvp",
+  "main": ".open-next/worker.js",
+  "compatibility_date": "2026-11-01",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
+  "observability": { "enabled": true }
+}

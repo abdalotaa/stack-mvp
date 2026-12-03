@@ -12,3 +12,7 @@ skills-lock.json
 .next/
 .vercel/
 *.tsbuildinfo
+
+# Cloudflare (OpenNext)
+.open-next/
+.wrangler/
