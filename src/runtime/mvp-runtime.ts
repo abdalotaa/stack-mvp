@@ -28,6 +28,7 @@ import { prepareMasterCSV, catalogFamilies, advisorMessage, validateCatalogRows,
 import { localReference, localCatalogRows, saveLocalCatalog, searchLocalCatalog } from './local-price-store.ts';
 import { completeLocalOperation, completeLocalSale, operationAmounts, completionPlan,operationAppointment } from '../lib/operation-completion.ts';
 import { comparableModel } from '../lib/reference-matching.ts';
+import { searchModels, type ModelGroup } from '../lib/device-selector.ts';
 import {manageLocalRequest,requestDisplayStatus} from '../lib/admin-request.ts';
 
 export async function initializeMVP({ demo = false, signal = new AbortController().signal }: { demo?: boolean; signal?: AbortSignal } = {}) {
@@ -551,6 +552,11 @@ const StackService = (() => {
     try{const row=submitLocalCustomerRequest(db,input);delete db.catalogo_precios;persist();return row;}finally{delete db.catalogo_precios;}
   }
   async function referencesFor(eq:DataRecord):Promise<Reference[]> {const model=comparableModel(eq.modelo||'',eq.familia||'');const rows=model?(await localCatalogRows()).filter(r=>r.modelo_base===model):eq.box_id?[await localReference(eq.box_id)].filter(Boolean):[];return [...db.precios_referencia,...rows] as Reference[];}
+  async function modelCatalog(q='',family=''):Promise<{groups:ModelGroup[];more:boolean}> {
+    if(mode!=='local')return request(`modelos?q=${encodeURIComponent(q)}&familia=${encodeURIComponent(family)}`,undefined,'GET');
+    const rows=(await localCatalogRows()).filter(sourceEquipmentReference).filter(customerEquipmentReference).map(r=>({...publicReference(r),modelo:customerModelName(r)}));
+    return searchModels(rows,q,family);
+  }
   async function priceCatalog(q='',page=0,family='',admin=false):Promise<{items:DataRecord[];hasMore:boolean}> {
     if(mode!=='local')return request(`referencias?q=${encodeURIComponent(q)}&page=${page}&familia=${encodeURIComponent(family)}${admin?'&admin=1&solo_equipos=1':''}`,undefined,'GET');
     const result=filterPriceCatalog((await localCatalogRows()).filter(sourceEquipmentReference),q,family,page);return admin?result:{...result,items:result.items.filter(customerEquipmentReference).map(r=>({...publicReference(r),modelo:customerModelName(r)}))};
@@ -616,7 +622,7 @@ const StackService = (() => {
   }
   async function login(email: string,password: string) { const result=await request('login',{email,password}); token=result.access_token; sessionStorage.setItem('stack_token',token); return result; }
   function logout(){adminSnapshot.invalidate();token=''; sessionStorage.removeItem('stack_token');}
-  return {manageRequest,priceCatalog,importCatalog,importSummary,referencesFor,completeOperation,registerSale,voidSale,saveRecommendations,estimate,submitRequest,requestStatus,init,config,inventory,inventoryVisibility,deleteInventory,quote,quoteIntent,feedback,availability,availabilityRange,adminAvailability,scheduleAppointment,deleteAppointment,book,approveTradeIn,event,admin,save,importPrices,importStock,upload,login,logout,mode:()=>mode};
+  return {manageRequest,modelCatalog,priceCatalog,importCatalog,importSummary,referencesFor,completeOperation,registerSale,voidSale,saveRecommendations,estimate,submitRequest,requestStatus,init,config,inventory,inventoryVisibility,deleteInventory,quote,quoteIntent,feedback,availability,availabilityRange,adminAvailability,scheduleAppointment,deleteAppointment,book,approveTradeIn,event,admin,save,importPrices,importStock,upload,login,logout,mode:()=>mode};
 })();
 
 

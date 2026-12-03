@@ -17,6 +17,7 @@ import { isAuthorizedAdmin } from '../lib/supabase/server.ts';
 import { validateCatalogRows, publicReference,customerEquipmentReference,customerEquipmentFamilies,customerModelName,sourceEquipmentReference } from '../lib/price-catalog.ts';
 import { completionPlan } from '../lib/operation-completion.ts';
 import { comparableModel } from '../lib/reference-matching.ts';
+import { searchModels } from '../lib/device-selector.ts';
 // Explicit local mode wins over credentials; absent mode preserves existing deployments.
 const DATA_MODE=process.env.STACK_DATA_MODE;
 if(DATA_MODE&&!['local','supabase'].includes(DATA_MODE))throw new Error('STACK_DATA_MODE debe ser local o supabase.');
@@ -93,6 +94,16 @@ async function api(req: IncomingMessage,u: URL){
   if(LIVE)requireLiveConfiguration();
   if(route==='config'&&method==='GET')return {mode:LIVE?'supabase':'local',config:LIVE?pick(await config(),publicConfig):C.defaults};
   if(!LIVE)throw Object.assign(new Error('Esta vista utiliza almacenamiento local de prueba.'),{status:503});
+  if(route==='modelos'&&method==='GET'){
+    // Buscador de "Vender mi equipo": modelos agrupados con todas sus variantes.
+    const q=(u.searchParams.get('q')||'').slice(0,60).replace(/[%*_,()\\.:"]/g,' ').trim(),family=u.searchParams.get('familia')||'';
+    if(family&&!customerEquipmentFamilies.includes(family))return {groups:[],more:false};
+    if(!family&&q.replace(/\s/g,'').length<2)return {groups:[],more:false};
+    const filter=q.split(/\s+/).filter(Boolean).slice(0,5).map(w=>'&modelo=ilike.'+encodeURIComponent('*'+w+'*')).join('');
+    const route=`catalogo_precios?select=box_id,marca,modelo,familia,capacidad,clasificacion,categoria,requiere_revision${filter}&or=(capacidad.neq.,familia.eq.Consolas)&familia=${family?'eq.'+encodeURIComponent(family):'in.('+customerEquipmentFamilies.join(',')+')'}&order=box_id.asc`;
+    const rows:DataRecord[]=[];for(let offset=0;offset<3000;){const page=await rest<DataRecord[]>(`${route}&limit=500&offset=${offset}`);rows.push(...page);if(page.length<500)break;offset+=page.length;}
+    return searchModels(rows.filter(sourceEquipmentReference).filter(customerEquipmentReference).map(r=>({...publicReference(r),modelo:customerModelName(r)})),'',family);
+  }
   if(route==='referencias'&&method==='GET'){
     const q=(u.searchParams.get('q')||'').slice(0,100).replace(/[%*_,()\\]/g,' ').trim(),family=u.searchParams.get('familia')||'',page=Math.max(0,Math.min(2000,Number(u.searchParams.get('page'))||0));
     const admin=u.searchParams.get('admin')==='1';if(admin)await auth(req);

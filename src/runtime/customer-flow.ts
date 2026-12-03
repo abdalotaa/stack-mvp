@@ -1,4 +1,5 @@
-import { customerEquipmentView, distinctCustomerEquipment } from '../lib/customer-equipment.ts';
+import { customerEquipmentView } from '../lib/customer-equipment.ts';
+import { capacityOptions, configurationOptions, displayModelName, familyIcon, familyLabel, pickVariantForGrade, ramOptions, type ModelGroup } from '../lib/device-selector.ts';
 import { availableProductChoices, productPreview, productReview, productPhotos } from '../lib/customer-products.ts';
 import C, { type Config } from '../lib/core.ts';
 import { validateCustomerEquipment, customerRequestStatus } from '../lib/customer-request.ts';
@@ -12,6 +13,7 @@ interface Service {
   estimate(equipment:DataRecord):Promise<DataRecord>; submitRequest(input:DataRecord):Promise<DataRecord>;
   availability(day:string,place:string):Promise<string[]>; availabilityRange(from:string,to:string,place:string):Promise<Record<string,string[]>>; requestStatus(id:string,access:string):Promise<DataRecord>;
   priceCatalog(q:string,page?:number,family?:string,admin?:boolean):Promise<{items:DataRecord[];hasMore:boolean}>;
+  modelCatalog(q:string,family:string):Promise<{groups:ModelGroup[];more:boolean}>;
 }
 export function initializeCustomerFlow(service:Service, ready:()=>Promise<void>, refresh:()=>Promise<unknown>, track:(name:keyof typeof C.eventos,data?:DataRecord)=>void, signal:AbortSignal,
   motion:{quoteStep:(element:Element|null,direction:number)=>void;formEntrance:(root:HTMLElement)=>void}, protectPrivateView:(active:boolean)=>void) {
@@ -19,10 +21,12 @@ export function initializeCustomerFlow(service:Service, ready:()=>Promise<void>,
   let step=1,draft:DataRecord={},tradeIn=false,purchase:DataRecord|null=null,estimate:DataRecord|null=null,inventory:DataRecord[]=[],slots:string[]=[];
   let date='',place='',error='',busy=false,availabilityBusy=false,slotsVersion=0,requestId=crypto.randomUUID(),feedback=false,restored=false,loaded=false,storageAvailable=true,statusVersion=0;
   let savedAt=Date.now(),flow:'sell'|'trade'='sell',statusTimer:ReturnType<typeof setInterval>|undefined,statusInventory:DataRecord[]=[];
-  let referenceResults:DataRecord[]=[],referenceQuery='',referenceBusy=false,referenceError='',referencePage=0,referenceMore=false;
+  // Selector de equipo: búsqueda en vivo agrupada por modelo y desbloqueo progresivo de variantes.
+  let selQuery='',selFamily='',selGroups:ModelGroup[]=[],selBusy=false,selError='',selMore=false,selection:ModelGroup|null=null,manual=false,searchVersion=0;
+  let searchTimer:ReturnType<typeof setTimeout>|undefined;
   const storageKey=()=>`stack_customer_flow_v2_${service.mode()}`;
   function clearSaved(){try{sessionStorage.removeItem(storageKey());}catch{storageAvailable=false;}}
-  function save(){try{sessionStorage.setItem(storageKey(),JSON.stringify({savedAt,step,draft,tradeIn,flow,purchaseId:purchase?.id,estimate,date,place,requestId}));}catch{storageAvailable=false;}}
+  function save(){try{sessionStorage.setItem(storageKey(),JSON.stringify({savedAt,step,draft,tradeIn,flow,purchaseId:purchase?.id,estimate,date,place,requestId,selection,manual}));}catch{storageAvailable=false;}}
   async function load(){
     if(loaded)return;loaded=true;inventory=await service.inventory();
     try{const saved=JSON.parse(sessionStorage.getItem(storageKey())||'null');
@@ -30,6 +34,7 @@ export function initializeCustomerFlow(service:Service, ready:()=>Promise<void>,
         draft=saved.draft;draft.consentimiento=false;step=saved.step;tradeIn=!!saved.tradeIn;flow=saved.flow==='trade'||(!saved.flow&&saved.tradeIn)?'trade':'sell';purchase=inventory.find(i=>i.id===saved.purchaseId)||null;
         if(saved.purchaseId&&!purchase){clearSaved();draft={};step=1;return;}
         if(!customerEquipmentReference(draft)&&!saved.purchaseId){draft={nombre:draft.nombre,whatsapp:draft.whatsapp};saved.step=1;saved.estimate=null;}
+        selection=saved.selection&&Array.isArray(saved.selection.variants)?saved.selection:null;manual=!!saved.manual;if(!selection&&!manual&&draft.modelo)selection=fallbackSelection();
         estimate=saved.estimate;date=saved.date||'';place=saved.place||service.config().lugares[0];requestId=saved.requestId;savedAt=saved.savedAt;restored=true;
         step=step===1||step===2?1:4;if(flow==='trade'&&!purchase)draft.preferencia='Trade-In';
       }else clearSaved();
@@ -51,11 +56,101 @@ export function initializeCustomerFlow(service:Service, ready:()=>Promise<void>,
   const isTrade=()=>flow==='trade'&&!purchase;
   const conditionOptions:[string,string,string][]=[['A','Excelente','Casi impecable'],['B','Buena','Uso normal'],['C','Con desgaste','Desgaste visible']];
   const conditionPicker=()=>`<fieldset class="condition-picker"><legend>Estado de tu equipo</legend><div class="condition-options">${conditionOptions.map(([value,title,desc],index)=>`<label class="condition-option is-${value.toLowerCase()}"><input type="radio" name="clasificacion" value="${value}" ${draft.clasificacion===value?'checked':''} ${index===0?'required':''} ${busy?'disabled':''}><span class="condition-dot" aria-hidden="true">${value}</span><span class="condition-title">${title}</span><span class="condition-desc">${desc}</span></label>`).join('')}</div></fieldset>`;
-  function deviceFields(){
+  const genericCapacities=['32 GB','64 GB','128 GB','256 GB','512 GB','1 TB','2 TB'],genericRam=['4 GB','8 GB','16 GB','24 GB','32 GB','64 GB'];
+  const stepLabel=(n:number,text:string)=>`<span class="device-step-label"><b aria-hidden="true">${n}</b>${text}</span>`;
+  function fallbackSelection():ModelGroup{const row={...draft};return {key:`${draft.familia}|${displayModelName(row).toLowerCase()}|`,familia:String(draft.familia||''),marca:String(draft.marca||''),name:displayModelName(row),tag:'',variants:[row]};}
+  function resultsHtml(){
+    if(selBusy&&!selGroups.length)return `<div class="device-results is-loading" aria-hidden="true"><i></i><i></i><i></i></div>`;
+    const list=selGroups.length?`<ul class="device-results" role="list">${selGroups.map((g,index)=>`<li><button type="button" class="device-result" data-device-model="${index}"><span class="device-icon"><i data-lucide="${familyIcon(g.familia)}"></i></span><span class="device-result-text"><strong>${e(g.name)}</strong><small>${e([g.marca,familyLabel(g.familia),g.tag].filter(Boolean).join(' · '))}</small></span><i data-lucide="chevron-right" class="device-result-go"></i></button></li>`).join('')}</ul>${selMore?'<p class="device-status">Hay más modelos: escribe un poco más para encontrar el tuyo.</p>':''}`:'';
+    const idle=!selFamily&&selQuery.replace(/\s/g,'').length<2;
+    const status=selError?e(selError):idle?'Escribe tu modelo o toca un tipo de equipo para ver la lista.':selBusy?'Buscando…':selGroups.length?`${selGroups.length} ${selGroups.length===1?'modelo encontrado':'modelos encontrados'}.`:'';
+    const empty=!selBusy&&!selError&&!idle&&!selGroups.length;
+    return `${list}<p class="device-status" id="device-status" role="status">${status}</p>${empty?'<p class="device-empty">No encontramos ese modelo. Prueba con otro nombre, por ejemplo “iPhone 13” o “MacBook Air M1”.</p>':''}<button type="button" class="device-manual-link" data-device-manual>¿No aparece tu equipo? Descríbelo y un asesor lo valora</button>`;
+  }
+  function modelSearch(families:string[]){
+    return `<section class="device-search" aria-label="Busca tu equipo"><label class="device-search-field" for="device-q">${stepLabel(1,'¿Qué modelo tienes?')}<span class="device-search-box"><i data-lucide="search" aria-hidden="true"></i><input id="device-q" name="modelo_busqueda" type="search" enterkeyhint="search" autocomplete="off" spellcheck="false" maxlength="100" placeholder="Ej. iPhone 13, iPad Air, MacBook Air M2" value="${e(selQuery)}" aria-controls="device-results-region" aria-describedby="device-status" ${busy?'disabled':''}></span></label><div class="device-family-chips" role="group" aria-label="Filtrar por tipo de equipo">${['',...families].map(f=>`<button type="button" class="device-chip" data-device-family="${e(f)}" aria-pressed="${selFamily===f}">${f?`<i data-lucide="${familyIcon(f)}" aria-hidden="true"></i>`:''}${e(f?familyLabel(f):'Todos')}</button>`).join('')}</div><div id="device-results-region" data-device-results>${resultsHtml()}</div></section>`;
+  }
+  function selectedModel(){
+    const g=selection!;
+    return `<div class="device-picked">${stepLabel(1,'Tu modelo')}<div class="device-picked-card"><span class="device-icon"><i data-lucide="${familyIcon(g.familia)}"></i></span><span class="device-result-text"><strong>${e(g.name)}</strong><small>${e([g.marca,familyLabel(g.familia),g.tag].filter(Boolean).join(' · '))}</small></span><button type="button" class="device-change" data-device-reset ${busy?'disabled':''}>Cambiar</button></div></div>`;
+  }
+  /** Raya con bolitas: se arrastra (range nativo, accesible con teclado) o se toca cada opción. */
+  function memorySlider(name:string,n:number,label:string,options:string[],note=''){
+    const value=String(draft[name]||''),index=options.indexOf(value),only=options.length===1;
+    if(only&&!value){draft[name]=options[0];}
+    const current=only?0:index,set=current>=0;
+    const pos=options.length>1&&set?current/(options.length-1)*100:0;
+    return `<fieldset class="memory-slider ${set?'':'is-unset'} ${only?'is-single':''}" data-memory-field="${name}" style="--fill:${pos}%"><legend>${stepLabel(n,label)}<output data-memory-output>${e(set?options[current]:'Elige una opción')}</output></legend>${only?`<p class="memory-single"><i data-lucide="${name==='ram'?'memory-stick':'hard-drive'}" aria-hidden="true"></i>${name==='ram'?'Este modelo viene con':'Este modelo solo existe en'} <strong>${e(options[0])}</strong>.</p>`:`<div class="memory-track"><span class="memory-rail" aria-hidden="true"><span class="memory-rail-fill"></span></span><input type="range" class="memory-range" min="0" max="${options.length-1}" step="1" value="${set?current:0}" data-memory="${name}" data-options="${e(JSON.stringify(options))}" aria-label="${e(label)}" aria-valuetext="${e(set?options[current]:'Sin elegir')}" ${busy?'disabled':''}><div class="memory-stops">${options.map((o,k)=>`<button type="button" class="memory-stop ${set&&k<=current?'is-filled':''} ${k===current?'is-current':''}" data-memory-pick="${name}" data-value="${e(o)}" tabindex="-1" aria-hidden="true" style="--at:${options.length>1?k/(options.length-1)*100:0}%"><span class="memory-dot"></span><span class="memory-label">${e(o)}</span></button>`).join('')}</div></div>`}<input type="hidden" name="${name}" value="${e(only?options[0]:value)}">${note?`<p class="quote-help">${note}</p>`:''}</fieldset>`;
+  }
+  function variantFields(family:{ram?:boolean;procesador?:boolean}){
+    // Con modelo del catálogo solo se pregunta lo que de verdad cambia entre sus versiones.
+    const g=selection;let n=2,html='';
+    const caps=g?capacityOptions(g):genericCapacities;
+    if(caps.length)html+=memorySlider('capacidad',n++,'Almacenamiento',caps,g?'':'Lo encuentras en Ajustes → General → Información.');
+    if(family.ram){const rams=g?ramOptions(g,String(draft.capacidad||'')):genericRam;if(rams.length)html+=memorySlider('ram',n++,'Memoria RAM',rams);}
+    const configs=g&&draft.capacidad?configurationOptions(g,String(draft.capacidad),String(draft.ram||'')):[];
+    if(configs.length>1)html+=`<fieldset class="device-config"><legend>${stepLabel(n++,'Configuración')}</legend><div class="device-config-options">${configs.map(c=>`<label class="device-config-option"><input type="radio" name="configuracion" value="${e(c)}" ${draft.configuracion===c?'checked':''} required><span>${e(c)}</span></label>`).join('')}</div></fieldset>`;
+    if(family.procesador&&!g)html+=`<div class="device-processor">${field('procesador','Procesador','text','required maxlength="100"','Ejemplo: Intel Core i5 o AMD Ryzen 5.')}</div>`;
+    return html+`<div class="device-condition">${stepLabel(n,'¿En qué estado está?')}${conditionPicker()}</div>`;
+  }
+  /** Lo que falta elegir antes de cotizar; con catálogo, solo cuando hay más de una opción. */
+  function missingChoice(){
+    const family=service.config().familias[draft.familia]||{};
+    if(!manual&&!selection)return 'Busca y elige el modelo de tu equipo.';
+    const caps=selection?capacityOptions(selection):genericCapacities;
+    if(caps.length>1&&!draft.capacidad)return 'Elige el almacenamiento de tu equipo.';
+    const rams=family.ram?(selection?ramOptions(selection,String(draft.capacidad||'')):genericRam):[];
+    if(rams.length>1&&!draft.ram)return 'Elige la memoria RAM de tu equipo.';
+    return '';
+  }
+  function manualFields(families:string[]){
     const c=service.config(),family=c.familias[draft.familia];
-    const families=Object.keys(c.familias).filter(f=>customerEquipmentFamilies.includes(f));
-    const search=family?`<section class="reference-picker" aria-label="Buscar modelo"><label class="quote-field">Modelo<input name="modelo_busqueda" list="customer-models" value="${e(customerEquipmentView(draft).model)}" placeholder="Ejemplo: ${e(family.modelos[0]||'nombre de tu modelo')}" required maxlength="200"><input type="hidden" name="modelo" value="${e(draft.modelo)}"><datalist id="customer-models">${family.modelos.map(m=>`<option value="${e(m)}">`).join('')}</datalist></label><button type="button" class="secondary" data-reference-search ${referenceBusy?'disabled':''}>${referenceBusy?'Buscando…':'Buscar modelo'}</button><p role="status">${e(referenceError)}</p>${referenceResults.length?`<div class="reference-results">${referenceResults.map((r,index)=>`<button type="button" data-reference="${index}"><strong>${e(customerEquipmentView(r).label)}</strong><small>Seleccionar modelo</small></button>`).join('')}</div>`:''}${referenceMore?'<button type="button" class="secondary" data-reference-more>Ver más modelos</button>':''}</section>`:'';
-    return `${select('familia','Tipo de equipo',families)}${search}${family?`<div class="quote-fields">${family.marcas.length===1?`<input type="hidden" name="marca" value="${e(family.marcas[0])}">`:select('marca','Marca',family.marcas)}${select('capacidad','Capacidad de almacenamiento',['32 GB','64 GB','128 GB','256 GB','512 GB','1 TB','2 TB'])}${family.ram?select('ram','Memoria RAM',['4 GB','8 GB','16 GB','24 GB','32 GB','64 GB']):''}${family.procesador?field('procesador','Procesador','text','required maxlength="100"','Ejemplo: Intel Core i5 o AMD Ryzen 5.') :''}${conditionPicker()}</div>`:''}`;
+    return `<div class="device-manual"><div class="device-manual-head"><p>Cuéntanos qué equipo es y un asesor de STACK lo valora.</p><button type="button" class="device-change" data-device-search-again>Volver a buscar</button></div>${select('familia','Tipo de equipo',families)}${family?`${field('modelo','Modelo','text','required maxlength="200"',`Ejemplo: ${e(family.modelos[0]||'nombre de tu modelo')}`)}${family.marcas.length===1?`<input type="hidden" name="marca" value="${e(family.marcas[0])}">`:select('marca','Marca',family.marcas)}${variantFields(family)}`:''}</div>`;
+  }
+  function deviceFields(){
+    const c=service.config(),families=Object.keys(c.familias).filter(f=>customerEquipmentFamilies.includes(f));
+    if(manual)return manualFields(families);
+    if(!selection)return modelSearch(families);
+    return `${selectedModel()}<div class="device-unlocked">${variantFields(c.familias[selection.familia]||{})}</div>`;
+  }
+  function updateResults(){const host=root.querySelector('[data-device-results]');if(!host)return;host.innerHTML=resultsHtml();(window as unknown as { lucide?: { createIcons: () => void } }).lucide?.createIcons();}
+  async function runSearch(){
+    const query=selQuery.trim(),version=++searchVersion;
+    if(!selFamily&&query.replace(/\s/g,'').length<2){selGroups=[];selMore=false;selError='';selBusy=false;updateResults();return;}
+    selBusy=true;selError='';updateResults();
+    try{const result=await service.modelCatalog(query,selFamily);if(version!==searchVersion)return;selGroups=result.groups;selMore=result.more;}
+    catch(err){if(version===searchVersion){selGroups=[];selError=errorMessage(err);}}
+    finally{if(version===searchVersion){selBusy=false;updateResults();}}
+  }
+  function applyVariant(){
+    if(!selection)return;
+    const family=service.config().familias[selection.familia]||{};
+    const caps=capacityOptions(selection);if(draft.capacidad&&!caps.includes(draft.capacidad))delete draft.capacidad;
+    if(caps.length===1)draft.capacidad=caps[0];
+    const rams=family.ram?ramOptions(selection,String(draft.capacidad||'')):[];if(draft.ram&&!rams.includes(draft.ram))delete draft.ram;
+    if(rams.length===1)draft.ram=rams[0];
+    const v=pickVariantForGrade(selection,String(draft.capacidad||''),String(draft.ram||''),String(draft.configuracion||''),String(draft.clasificacion||''))||selection.variants[0];
+    if(v){draft.modelo=customerModelName(v);draft.marca=v.marca;draft.familia=v.familia;draft.box_id=v.box_id;if(!caps.length)draft.capacidad='';}
+    estimate=null;save();
+  }
+  function chooseModel(g:ModelGroup){
+    selection={...g,variants:[...g.variants]};const first=g.variants[0];
+    for(const k of ['box_id','capacidad','ram','procesador','configuracion'])delete draft[k];
+    draft.familia=first.familia;draft.marca=first.marca;draft.modelo=customerModelName(first);
+    applyVariant();render();
+    const next=root.querySelector<HTMLElement>('.device-unlocked');
+    next?.scrollIntoView({block:'nearest',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
+    (root.querySelector<HTMLElement>('.memory-range')||root.querySelector<HTMLElement>('.device-condition input'))?.focus({preventScroll:true});
+  }
+  function setMemory(name:string,value:string,full=true){
+    draft[name]=value;if(name==='capacidad')delete draft.configuracion;applyVariant();
+    if(full){const keep=(document.activeElement as HTMLElement|null)?.dataset?.memory===name;render();if(keep)root.querySelector<HTMLElement>(`[data-memory="${name}"]`)?.focus({preventScroll:true});return;}
+    const fieldset=root.querySelector<HTMLElement>(`[data-memory-field="${name}"]`);if(!fieldset)return;
+    const range=fieldset.querySelector<HTMLInputElement>('[data-memory]'),options:string[]=range?JSON.parse(range.dataset.options||'[]'):[],index=options.indexOf(value);
+    fieldset.classList.remove('is-unset');fieldset.style.setProperty('--fill',`${options.length>1?index/(options.length-1)*100:0}%`);
+    fieldset.querySelector('[data-memory-output]')!.textContent=value;(fieldset.querySelector(`input[type=hidden][name="${name}"]`) as HTMLInputElement).value=value;
+    range?.setAttribute('aria-valuetext',value);
+    fieldset.querySelectorAll<HTMLElement>('.memory-stop').forEach((b,k)=>{b.classList.toggle('is-filled',k<=index);b.classList.toggle('is-current',k===index);});
   }
 
   function exchangeBanner(){
@@ -206,10 +301,12 @@ export function initializeCustomerFlow(service:Service, ready:()=>Promise<void>,
   const formatPhone=(v:string)=>{const d=v.replace(/\D/g,'');if(d.length>10)return v;return d.length<=2?d:d.length<=6?`${d.slice(0,2)} ${d.slice(2)}`:`${d.slice(0,2)} ${d.slice(2,6)} ${d.slice(6)}`;};
   function showFieldError(el:HTMLInputElement){const host=el.closest('label,.quote-field')||el.parentElement;if(!host)return;host.querySelector('.field-error')?.remove();if(el.checkValidity()){el.removeAttribute('aria-invalid');return;}el.setAttribute('aria-invalid','true');const message=document.createElement('small');message.className='field-error';message.setAttribute('role','alert');message.textContent=el.validationMessage;host.append(message);}
   root.addEventListener('focusout',event=>{const el=event.target as HTMLInputElement;if(!el.form||el.form.id!=='customer-form'||!el.name||el.type==='hidden'||el.type==='radio'||el.type==='checkbox')return;showFieldError(el);},{signal});
-  root.addEventListener('input',event=>{const target=event.target as HTMLInputElement;if(target.name==='whatsapp'&&target.type==='tel'&&!target.value.trim().startsWith('+')&&target.selectionStart===target.value.length)target.value=formatPhone(target.value);if(target.getAttribute&&target.getAttribute('aria-invalid')==='true')showFieldError(target);if(target.name==='modelo_busqueda'){draft.modelo=target.value;const model=root.querySelector<HTMLInputElement>('[name=modelo]');if(model)model.value=target.value;save();return;}if(target.name){draft[target.name]=target.type==='checkbox'?target.checked:target.value;save();}},{signal});
+  root.addEventListener('input',event=>{const target=event.target as HTMLInputElement;if(target.name==='whatsapp'&&target.type==='tel'&&!target.value.trim().startsWith('+')&&target.selectionStart===target.value.length)target.value=formatPhone(target.value);if(target.getAttribute&&target.getAttribute('aria-invalid')==='true')showFieldError(target);if(target.name==='modelo_busqueda'){selQuery=target.value;clearTimeout(searchTimer);searchTimer=setTimeout(()=>{void runSearch();},250);return;}if(target.dataset?.memory){setMemory(target.dataset.memory,JSON.parse(target.dataset.options||'[]')[Number(target.value)]||'',false);return;}if(target.name){draft[target.name]=target.type==='checkbox'?target.checked:target.value;save();}},{signal});
   root.addEventListener('change',async event=>{
     const target=event.target as HTMLInputElement;const form=target.closest('form');if(!form||(busy&&!(availabilityBusy&&['fecha','lugar'].includes(target.name))))return;capture(form);
-    if(target.name==='familia'){referenceResults=[];referenceQuery='';referenceMore=false;referenceError='';for(const k of ['box_id','marca','modelo','capacidad','ram','procesador','bateria','ciclos','accesorios','clasificacion','funcional','bloqueo','pantalla_rota','piezas_cambiadas'])delete draft[k];const brands=service.config().familias[draft.familia]?.marcas;if(brands?.length===1)draft.marca=brands[0];estimate=null;render();}
+    if(target.dataset.memory){setMemory(target.dataset.memory,JSON.parse(target.dataset.options||'[]')[Number(target.value)]||'',true);return;}
+    if(target.name==='configuracion'||target.name==='clasificacion'){applyVariant();}
+    if(target.name==='familia'){for(const k of ['box_id','marca','modelo','capacidad','ram','procesador','bateria','ciclos','accesorios','clasificacion','funcional','bloqueo','pantalla_rota','piezas_cambiadas'])delete draft[k];const brands=service.config().familias[draft.familia]?.marcas;if(brands?.length===1)draft.marca=brands[0];estimate=null;render();}
     if(['fecha','lugar'].includes(target.name)){date=draft.fecha||date;place=draft.lugar||place;draft.horario='';await refreshSlots();}
     if(target.name==='preferencia'){track('forma_pago_preferida',{preferencia_pago:draft.preferencia});tradeIn=draft.preferencia==='Trade-In';if(tradeIn)track('trade_in_seleccionado');if(!tradeIn)delete draft.inventario_id;updateAgenda();}
     if(target.name==='inventario_id'){if(step===4)updateAgenda();else{const preview=root.querySelector('[data-picker-preview]'),item=inventory.find(i=>i.id===draft.inventario_id);if(preview)preview.innerHTML=item?productPreview(item,service.config()):'';}}
@@ -226,15 +323,12 @@ export function initializeCustomerFlow(service:Service, ready:()=>Promise<void>,
       signal.addEventListener('abort',removeDialog,{once:true});dialog.showModal();return;
     }
     if(busy)return;
-    if(target.hasAttribute('data-reference-search')||target.hasAttribute('data-reference-more')){
-      if(referenceBusy)return;
-      const input=root.querySelector<HTMLInputElement>('[name=modelo_busqueda]');referenceQuery=input?.value.trim()||referenceQuery;
-      if(referenceQuery.length<2){referenceError='Escribe al menos dos caracteres.';render();return;}
-      referencePage=target.hasAttribute('data-reference-more')?referencePage+1:0;referenceBusy=true;referenceError='';render();
-      try{const result=await service.priceCatalog(referenceQuery,referencePage,draft.familia);const choices=result.items.filter(customerEquipmentReference);referenceResults=distinctCustomerEquipment(choices);referenceMore=result.hasMore;if(!referenceResults.length)referenceError='No encontramos esa variante. Puedes describirla y un asesor de STACK te ayudará.';}
-      catch(err){referenceError=errorMessage(err);}finally{referenceBusy=false;render();}return;
-    }
-    if(target.dataset.reference!==undefined){const r=referenceResults[Number(target.dataset.reference)];if(!r)return;draft.modelo=customerModelName(r);draft.marca=r.marca;const selected=customerEquipmentView(r);if(selected.capacity)draft.capacidad=selected.capacity;if(selected.ram)draft.ram=selected.ram;delete draft.box_id;referenceResults=[];referenceMore=false;estimate=null;save();render();return;}
+    if(target.dataset.deviceFamily!==undefined){selFamily=target.dataset.deviceFamily;root.querySelectorAll('[data-device-family]').forEach(x=>x.setAttribute('aria-pressed',String(x===target)));await runSearch();return;}
+    if(target.dataset.deviceModel!==undefined){const g=selGroups[Number(target.dataset.deviceModel)];if(!g)return;error='';chooseModel(g);return;}
+    if(target.hasAttribute('data-device-reset')){selection=null;for(const k of ['box_id','familia','marca','modelo','capacidad','ram','procesador','configuracion'])delete draft[k];estimate=null;save();render();root.querySelector<HTMLInputElement>('#device-q')?.focus();return;}
+    if(target.hasAttribute('data-device-manual')){manual=true;selection=null;for(const k of ['box_id','familia','marca','modelo','capacidad','ram','procesador','configuracion'])delete draft[k];estimate=null;save();render();return;}
+    if(target.hasAttribute('data-device-search-again')){manual=false;for(const k of ['box_id','familia','marca','modelo','capacidad','ram','procesador','configuracion'])delete draft[k];estimate=null;save();render();root.querySelector<HTMLInputElement>('#device-q')?.focus();return;}
+    if(target.dataset.memoryPick){setMemory(target.dataset.memoryPick,target.dataset.value||'',true);return;}
     if(target.hasAttribute('data-purchase-only')){
       const item=inventory.find(i=>i.id===draft.inventario_id&&i.estado==='Stock');
       if(!item){error='Este equipo ya no está disponible. Elige otra opción del catálogo.';render();return;}
@@ -259,7 +353,7 @@ export function initializeCustomerFlow(service:Service, ready:()=>Promise<void>,
     if(form.id==='customer-feedback'){track('oferta_rechazada',{monto_oferta:estimate?.monto_oferta_preliminar});track('respuesta_rechazo_guardada',{motivo_categoria:draft.motivo_rechazo,monto_esperado:draft.monto_esperado?Number(draft.monto_esperado):undefined,tiene_oferta_externa:draft.tiene_oferta_externa==='Sí',fuente_oferta_externa:draft.fuente_oferta_externa});location.hash='equipos';return;}
     try{
       if(step===1){
-        if(!purchase){validateCustomerEquipment(draft,service.config());if(isTrade()&&!draft.inventario_id)throw new Error('Elige el equipo que quieres de STACK.');busy=true;render();estimate=await service.estimate(draft);if(estimate.monto_oferta_preliminar)track('oferta_mostrada',{monto_oferta:estimate.monto_oferta_preliminar,familia:draft.familia,modelo:draft.modelo});}
+        if(!purchase){if(selection)applyVariant();const missing=missingChoice();if(missing)throw new Error(missing);validateCustomerEquipment(draft,service.config());if(isTrade()&&!draft.inventario_id)throw new Error('Elige el equipo que quieres de STACK.');busy=true;render();estimate=await service.estimate(draft);if(estimate.monto_oferta_preliminar)track('oferta_mostrada',{monto_oferta:estimate.monto_oferta_preliminar,familia:draft.familia,modelo:draft.modelo});}
         busy=false;restored=false;date=date||mexicoDate();place=place||service.config().lugares[0];if(!purchase)track('cita_iniciada');go(4);await refreshSlots();return;
       }
       if(!String(draft.nombre||'').trim()||String(draft.whatsapp||'').replace(/\D/g,'').length<10||String(draft.whatsapp||'').replace(/\D/g,'').length>15)throw new Error('Revisa tu nombre y WhatsApp.');
@@ -277,7 +371,7 @@ export function initializeCustomerFlow(service:Service, ready:()=>Promise<void>,
   async function start(options:QuoteOptions={},force=false){
     await ready();await load();
     if(!force&&(restored||draft.modelo||draft.nombre)&&!options.product&&!options.requestedProduct&&!purchase&&flow===(options.tradeIn?'trade':'sell')){go(step);if(step===4)await refreshSlots();return;}
-    slotsVersion++;monthCache.clear();month='';picked=false;busy=false;availabilityBusy=false;savedAt=Date.now();restored=false;draft={};tradeIn=!!options.tradeIn;flow=options.tradeIn?'trade':'sell';purchase=options.product||null;estimate=null;feedback=false;error='';slots=[];date='';place=service.config().lugares[0];requestId=crypto.randomUUID();
+    slotsVersion++;monthCache.clear();month='';picked=false;busy=false;availabilityBusy=false;savedAt=Date.now();restored=false;draft={};tradeIn=!!options.tradeIn;flow=options.tradeIn?'trade':'sell';purchase=options.product||null;estimate=null;feedback=false;error='';slots=[];date='';place=service.config().lugares[0];requestId=crypto.randomUUID();selection=null;manual=false;selQuery='';selFamily='';selGroups=[];selMore=false;selError='';
     if(options.requestedProduct)draft.inventario_id=options.requestedProduct.id;if(tradeIn)draft.preferencia='Trade-In';
     inventory=await service.inventory();track(purchase?'cita_iniciada':'cotizacion_iniciada',{producto_id:purchase?.id});go(purchase?4:1);if(purchase)await refreshSlots();
   }
