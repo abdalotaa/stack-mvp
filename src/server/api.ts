@@ -18,6 +18,7 @@ import { validateCatalogRows, publicReference,customerEquipmentReference,custome
 import { completionPlan } from '../lib/operation-completion.ts';
 import { comparableModel } from '../lib/reference-matching.ts';
 import { searchModels } from '../lib/device-selector.ts';
+import { publicPromotion, sortPromotions, validatePromotion, validatePromotionOrder, visiblePromotions, type Promotion } from '../lib/promotions.ts';
 // Explicit local mode wins over credentials; absent mode preserves existing deployments.
 const DATA_MODE=process.env.STACK_DATA_MODE;
 if(DATA_MODE&&!['local','supabase'].includes(DATA_MODE))throw new Error('STACK_DATA_MODE debe ser local o supabase.');
@@ -116,6 +117,12 @@ async function api(req: IncomingMessage,u: URL){
     const items=equipmentOnly?rows.slice(0,30).filter(sourceEquipmentReference):rows.slice(0,30);
     return {items:items.map(r=>admin?r:{...publicReference(r),modelo:customerModelName(r)}),hasMore:rows.length>30};
   }
+  if(route==='promociones'&&method==='GET'){
+    // Promociones del inicio: solo las activas y vigentes, y solo si la sección está encendida.
+    const c=await config();if(c.promociones_visibles===false)return {items:[]};
+    const rows=await rest<Promotion[]>('promociones?activa=eq.true&select=*&order=orden.asc,created_at.asc&limit=50');
+    return {items:visiblePromotions(rows,true).map(publicPromotion)};
+  }
   if(method!=='GET'){if(!isAllowedRequestOrigin(req))throw Object.assign(new Error('Origen no permitido.'),{status:403});rate(req,route==='eventos'?120:30);}
   if(route==='login'&&method==='POST'){
     const b=await body(req);const r=await fetch(`${URL_BASE}/auth/v1/token?grant_type=password`,{method:'POST',headers:{apikey:PUBLIC_KEY,'Content-Type':'application/json'},body:JSON.stringify(pick(b,['email','password'])),signal:AbortSignal.timeout(10000)});
@@ -211,6 +218,7 @@ async function api(req: IncomingMessage,u: URL){
     await auth(req);
     if(route==='admin/disponibilidad'&&method==='GET')return availability(u.searchParams.get('fecha'),u.searchParams.get('lugar'),await config(),u.searchParams.get('excluir')?id(u.searchParams.get('excluir')!):undefined);
     if(route==='admin'&&method==='GET'){const names=['inventario','precios_referencia','cotizaciones_leads','citas','eventos_analitica'];const [values,c]=await Promise.all([Promise.all(names.map(n=>restAll(`${n}?select=*`))),config()]);return {...Object.fromEntries(names.map((n,i)=>[n,values[i]])),config:c};}
+    if(route==='admin/promociones'&&method==='GET'){const [rows,c]=await Promise.all([rest<Promotion[]>('promociones?select=*&order=orden.asc,created_at.asc&limit=200'),config()]);return {visible:c.promociones_visibles!==false,items:sortPromotions(rows)};}
     if(method!=='POST')throw new Error('Método no permitido.');const b=await body(req),table=route.split('/')[1];
     if(table==='gestionar-solicitud'){
       const clean=pick(b,['id','fecha_hora','lugar','cliente_nombre','cliente_whatsapp','estado_cita','decision_apartado','motivo_estado']);
@@ -286,6 +294,22 @@ async function api(req: IncomingMessage,u: URL){
       const configNow=await config();if(checked.some(r=>!configNow.familias[r.familia]))throw new Error('Hay familias no configuradas.');
       const rows=checked.map((r,i)=>({...r,especificaciones:b.rows[i].especificaciones||{},imagenes:(b.rows[i].imagenes||[]).filter((src: string)=>/^https:\/\//.test(src)).slice(0,5)}));
       await rest('inventario',rows,'POST');return {count:rows.length};
+    }
+    if(table==='promociones'){
+      const clean=validatePromotion(b),{id:promoId,...fields}=clean;
+      if(promoId){const [saved]=await rest<Promotion[]>(`promociones?id=eq.${id(promoId)}`,{...fields,updated_at:new Date().toISOString()},'PATCH');if(!saved)throw new Error('Promoción no encontrada.');return saved;}
+      const [saved]=await rest<Promotion[]>('promociones',fields,'POST');return saved;
+    }
+    if(table==='eliminar-promocion'){await rest(`promociones?id=eq.${id(b.id)}`,undefined,'DELETE');return {id:b.id};}
+    if(table==='ordenar-promociones'){
+      const ids=validatePromotionOrder(b.ids),now=new Date().toISOString();
+      await Promise.all(ids.map((promoId,orden)=>rest(`promociones?id=eq.${promoId}`,{orden,updated_at:now},'PATCH')));return {ids};
+    }
+    if(table==='promociones-visibles'){
+      if(typeof b.visible!=='boolean')throw new Error('Indica si la sección se muestra.');
+      const current=await config();current.promociones_visibles=b.visible;
+      const rows=await rest('configuracion_stack?clave=eq.principal',{valor:current},'PATCH');
+      if(!rows.length)throw new Error('No encontramos la configuración de STACK.');return {visible:b.visible};
     }
     if(table==='config'){validateConfig(b);const rows=await rest('configuracion_stack?clave=eq.principal',{valor:b},'PATCH');if(!rows.length)throw new Error('No existe configuración principal.');return b;}
     if(table==='importar-precios'){

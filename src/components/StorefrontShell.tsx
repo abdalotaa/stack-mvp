@@ -37,7 +37,7 @@ export default function StorefrontShell({ children }: { children?: ReactNode }) 
       <div className="footer-wordmark" aria-hidden="true">STACK<span className="footer-wordmark-dot"></span></div>
     </div>
   </footer>
-  <nav className="mobile-bar" aria-label="Acciones rápidas"><button className="primary" data-sell>Vender mi equipo</button><a className="mobile-bar-whatsapp" data-mobile-whatsapp href="https://wa.me/525646746029" target="_blank" rel="noopener noreferrer"><i data-lucide="message-circle"></i><span>WhatsApp</span></a></nav>
+  <nav className="mobile-bar" aria-label="Acciones rápidas"><button className="primary" data-sell>Vender mi equipo</button></nav>
   <a className="whatsapp-float" data-float-whatsapp href="https://wa.me/525646746029" target="_blank" rel="noopener noreferrer" aria-label="Chatear por WhatsApp con STACK" title="Chatear por WhatsApp"><i data-lucide="message-circle"></i></a>
   <dialog id="modal"><button className="icon-button close" aria-label="Cerrar"><i data-lucide="x"></i></button><div id="modal-content"></div></dialog>
 

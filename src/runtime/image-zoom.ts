@@ -1,4 +1,4 @@
-const zoomTargets='.product-photo-stage img,.customer-product-card>img,.customer-product-main-photo,.photo-tile>img,.inv-thumb img';
+const zoomTargets='.promo-card-zoom img,.product-photo-stage img,.customer-product-card>img,.customer-product-main-photo,.photo-tile>img,.inv-thumb img';
 
 export function initializeImageZoom(signal:AbortSignal){
   const decorated=new WeakSet<Element>();

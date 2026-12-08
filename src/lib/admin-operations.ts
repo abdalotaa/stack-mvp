@@ -144,7 +144,7 @@ const searchText = (op: Operation) => e([op.client, op.folio, op.device, op.kind
 
 export function renderPanelHeader(active: string, activeOps: number, local: boolean) {
   const link = (key: string, label: string, badge = '') => `<a href="#admin/${key}" ${key === active ? 'aria-current="page"' : ''}>${label}${badge ? ` <span>${badge}</span>` : ''}</a>`;
-  const nav = `${link('hoy', 'HOY')}${link('operaciones', 'OPERACIONES', String(activeOps))}${link('citas', 'CITAS')}${link('inventario', 'INVENTARIO')}${link('precios', 'PRECIOS')}${link('eventos', 'EVENTOS')}${link('configuracion', 'AJUSTES')}`;
+  const nav = `${link('hoy', 'HOY')}${link('operaciones', 'OPERACIONES', String(activeOps))}${link('citas', 'CITAS')}${link('inventario', 'INVENTARIO')}${link('precios', 'PRECIOS')}${link('promociones', 'PROMOS')}${link('eventos', 'EVENTOS')}${link('configuracion', 'AJUSTES')}`;
   return `<header class="p-header"><a class="p-logo" href="#admin/hoy" aria-label="STACK inicio del panel"><img src="/assets/panel-logo.svg" alt="STACK"></a>
     <nav class="p-nav" aria-label="Panel">${nav}</nav>
     <label class="p-search"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg><input id="admin-search" type="search" aria-label="Buscar en esta pantalla" placeholder="Cliente, folio o SKU" autocomplete="off"><kbd>Ctrl K</kbd></label>
@@ -154,7 +154,7 @@ export function renderPanelHeader(active: string, activeOps: number, local: bool
 export function renderTabBar(active: string) {
   const item = (key: string, label: string, path: string) => `<a href="#admin/${key}" ${key === active ? 'aria-current="page"' : ''}><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="${path}"></path></svg>${label}</a>`;
   return `<nav class="p-tabbar" aria-label="Panel móvil">${item('hoy', 'HOY', 'M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z')}${item('operaciones', 'OPERACIONES', 'M3 13h5l1.5 3h5L16 13h5M5 5h14l2 8v6a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-6z')}${item('inventario', 'INVENTARIO', 'M21 8 12 3 3 8v8l9 5 9-5zM3 8l9 5 9-5M12 13v8')}
-    <details class="p-more"><summary><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3" stroke-linecap="round"></path></svg>MÁS</summary><div class="p-menu"><a href="#admin/citas">Citas</a><a href="#admin/precios">Precios</a><a href="#admin/eventos">Eventos</a><a href="#admin/configuracion">Ajustes</a><a href="#admin/inventario/nuevo">+ Equipo</a><a href="#admin/citas/nueva">+ Cita</a></div></details></nav>`;
+    <details class="p-more"><summary><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3" stroke-linecap="round"></path></svg>MÁS</summary><div class="p-menu"><a href="#admin/citas">Citas</a><a href="#admin/precios">Precios</a><a href="#admin/promociones">Promociones</a><a href="#admin/eventos">Eventos</a><a href="#admin/configuracion">Ajustes</a><a href="#admin/inventario/nuevo">+ Equipo</a><a href="#admin/citas/nueva">+ Cita</a></div></details></nav>`;
 }
 
 /* ---------- 01 · Hoy ---------- */

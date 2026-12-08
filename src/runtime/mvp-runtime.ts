@@ -30,6 +30,9 @@ import { completeLocalOperation, completeLocalSale, operationAmounts, completion
 import { comparableModel } from '../lib/reference-matching.ts';
 import { searchModels, type ModelGroup } from '../lib/device-selector.ts';
 import {manageLocalRequest,requestDisplayStatus} from '../lib/admin-request.ts';
+import { sortPromotions, validatePromotion, validatePromotionOrder, visiblePromotions, type Promotion } from '../lib/promotions.ts';
+import { createPromotionsAdmin } from './admin-promotions';
+import { promotionShowcase, initializePromotionShowcase } from './promotion-showcase';
 
 export async function initializeMVP({ demo = false, signal = new AbortController().signal }: { demo?: boolean; signal?: AbortSignal } = {}) {
   if (signal.aborted) return;
@@ -620,9 +623,36 @@ const StackService = (() => {
     const base64=await new Promise<string>((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result || ''));reader.onerror=()=>reject(new Error('No pudimos leer la foto.'));reader.readAsDataURL(file);});
     return mode==='local'?{url:base64}:request('admin/subir-foto',{base64});
   }
+  // Promociones del inicio. En la prueba local viven en el navegador, igual que el resto del MVP.
+  async function promotions():Promise<Promotion[]> {
+    if(mode!=='local')return (await request<{items:Promotion[]}>('promociones',undefined,'GET')).items;
+    return visiblePromotions((db.promociones||[]) as Promotion[],db.config.promociones_visibles!==false);
+  }
+  async function adminPromotions():Promise<{visible:boolean;items:Promotion[]}> {
+    if(mode!=='local')return request('admin/promociones',undefined,'GET');
+    return {visible:db.config.promociones_visibles!==false,items:sortPromotions(structuredClone((db.promociones||[]) as Promotion[]))};
+  }
+  async function savePromotion(input:DataRecord):Promise<Promotion> {
+    if(mode!=='local')return request<Promotion>('admin/promociones',validatePromotion(input));
+    const clean=validatePromotion(input,{allowData:true}),list=(db.promociones||=[]),now=new Date().toISOString();
+    if(clean.id){const old=list.find(p=>p.id===clean.id);if(!old)throw new Error('Promoción no encontrada.');Object.assign(old,clean,{updated_at:now});persist();return old as Promotion;}
+    const row={...clean,id:uuid(),created_at:now,updated_at:now};list.push(row);persist();return row;
+  }
+  async function deletePromotion(id:string){
+    if(mode!=='local')return request('admin/eliminar-promocion',{id});
+    db.promociones=(db.promociones||[]).filter(p=>p.id!==id);persist();return {id};
+  }
+  async function reorderPromotions(ids:string[]){
+    if(mode!=='local')return request('admin/ordenar-promociones',{ids:validatePromotionOrder(ids)});
+    validatePromotionOrder(ids).forEach((id,orden)=>{const row=(db.promociones||[]).find(p=>p.id===id);if(row)row.orden=orden;});persist();return {ids};
+  }
+  async function setPromotionsVisible(visible:boolean){
+    if(mode!=='local')return request('admin/promociones-visibles',{visible});
+    db.config.promociones_visibles=visible;persist();return {visible};
+  }
   async function login(email: string,password: string) { const result=await request('login',{email,password}); token=result.access_token; sessionStorage.setItem('stack_token',token); return result; }
   function logout(){adminSnapshot.invalidate();token=''; sessionStorage.removeItem('stack_token');}
-  return {manageRequest,modelCatalog,priceCatalog,importCatalog,importSummary,referencesFor,completeOperation,registerSale,voidSale,saveRecommendations,estimate,submitRequest,requestStatus,init,config,inventory,inventoryVisibility,deleteInventory,quote,quoteIntent,feedback,availability,availabilityRange,adminAvailability,scheduleAppointment,deleteAppointment,book,approveTradeIn,event,admin,save,importPrices,importStock,upload,login,logout,mode:()=>mode};
+  return {promotions,adminPromotions,savePromotion,deletePromotion,reorderPromotions,setPromotionsVisible,manageRequest,modelCatalog,priceCatalog,importCatalog,importSummary,referencesFor,completeOperation,registerSale,voidSale,saveRecommendations,estimate,submitRequest,requestStatus,init,config,inventory,inventoryVisibility,deleteInventory,quote,quoteIntent,feedback,availability,availabilityRange,adminAvailability,scheduleAppointment,deleteAppointment,book,approveTradeIn,event,admin,save,importPrices,importStock,upload,login,logout,mode:()=>mode};
 })();
 
 
@@ -707,7 +737,7 @@ function premiumContent() {
   // The sale band shows a laptop opening, same treatment.
   const saleImage = document.querySelector<HTMLElement>('.sell-band > img');
   if (saleImage) saleImage.replaceWith(productFilm({ base: '/assets/sell/stack-sell', className: 'sell-film', stillAt: 8.3, label: 'Una MacBook negra que se abre despacio sobre fondo oscuro' }));
-  query('.trust-strip').insertAdjacentHTML('afterend', `<section class="family-strip" aria-label="Comprar por familia">${[['iPhone',photos.iphone15,'Siempre contigo'],['iPad',photos.ipadBlue,'Ideas sin límites'],['Mac',photos.work,'Potencia para crear'],['Windows',photos.laptop,'Trabajo a tu ritmo']].map(([name,image,description])=>`<a href="#equipos" data-filter="${name}"><img ${imageAttributes(image, '76px')} loading="lazy" alt="${name}, imagen de referencia"><span><strong>${name}</strong><small>${description}</small></span>${icon('arrow-right')}</a>`).join('')}</section>`);
+  query('.trust-strip').insertAdjacentHTML('afterend', `<section class="family-strip" aria-label="Comprar por familia">${[['iPhone',photos.iphone15,'Siempre contigo'],['iPad',photos.ipadBlue,'Ideas sin límites'],['Mac',photos.work,'Potencia para crear'],['Windows',photos.laptop,'Trabajo a tu ritmo'],['Consolas',photos.console,'Juega a otro nivel']].map(([name,image,description])=>`<a href="#equipos" data-filter="${name}"><img ${imageAttributes(image, '76px')} loading="lazy" alt="${name}, imagen de referencia"><span><strong>${name}</strong><small>${description}</small></span>${icon('arrow-right')}</a>`).join('')}</section>`);
   // "Cómo funciona" already says what the proof points said (condition A, B or C; review in person), so they are not repeated.
   query('.trust-strip').remove();
   query('.process').insertAdjacentHTML('beforebegin', `<section class="condition-guide section-wrap" id="condicion"><div class="section-heading"><div><h2>Seminuevo.<br>Conoce lo que compras.</h2><p>Compara la condición, consulta la batería y revisa las fotografías de cada equipo antes de decidir.</p></div></div><div class="grade-grid">${[['sparkles','Excelente','Una apariencia casi impecable. Puede presentar marcas mínimas de uso.','Para quienes cuidan cada detalle.'],['badge-check','Muy buena','Marcas ligeras en la carcasa. Un equipo con uso visible, sin daños estéticos importantes.','El equilibrio entre condición y precio.'],['scan-eye','Buena','Rayones o desgaste visible, descritos en la ficha. Las fotos deben mostrar cada detalle.','Más valor para lo que necesitas.']].map(([symbol,title,description,note])=>`<article>${icon(symbol)}<h3>${title}</h3><p>${description}</p><small>${note}</small></article>`).join('')}</div><p class="condition-footnote">La condición estética y el estado de batería se indican por separado. Las fichas de este mock muestran datos de ejemplo.</p></section><section class="inspection-section section-wrap"><div class="inspection-editorial"><img src="/assets/ipad-pencil.webp" width="678" height="452" decoding="async" alt="iPad Pro con Apple Pencil sobre fondo negro, imagen de referencia" loading="lazy"></div><div class="inspection-copy"><h2>Todo lo importante,<br>a la vista.</h2><p>Este es el protocolo de revisión propuesto para cada equipo en STACK.</p><ul>${[['scan-line','Pantalla y respuesta táctil'],['battery-charging','Batería y carga'],['camera','Cámaras, audio y micrófono'],['wifi','Conectividad y puertos'],['fingerprint','Biometría y estado de bloqueo'],['package-check','Condición y accesorios incluidos']].map(([symbol,title])=>`<li>${icon(symbol)}${title}</li>`).join('')}</ul></div></section>`);
@@ -753,6 +783,7 @@ const photos = {
   ipadAir: 'assets/ipad-air.jpg',
   ipadBlue: 'assets/ipad-blue.jpg',
   ipadPink: 'assets/ipad-pink.jpg',
+  console: '/assets/consola-xbox.png',
 };
 const products: DisplayProduct[] = [
   {name:'MacBook Pro 13”',brand:'Apple',tag:'Para crear sin límites',spec:'Apple M1 · 8 GB · 256 GB SSD',price:'$12,490',category:'Mac',image:photos.mac},
@@ -883,6 +914,8 @@ const quoteFlow = initializeCustomerFlow(StackService,()=>StackMVP.ready,()=>Sta
 // ---- Dashboard ----
 const StackAdmin = (() => {
   const C=StackCore,e=C.escape,root=byId('admin-page');
+  const promotionsAdmin=createPromotionsAdmin({service:StackService,inventory:()=>data?.inventario||[],imageURL:(src:string)=>/^\/?assets\//.test(src||'')?'/'+src.replace(/^\//,''):src,rerender:()=>{void render(true);}});
+  promotionsAdmin.attach(root,signal);
   const activityState: ActivityState = {period:'7',category:'Todas',limit:12};
   function refreshActivity(){if(!data)return;const section=root.querySelector('.activity-dashboard');if(section)section.outerHTML=renderActivityDashboard(data,activityState,StackService.mode()==='local',StackAnalytics.failures());}
   const calendarState: CalendarState = {month:mexicoDate().slice(0,7),day:mexicoDate(),status:'Todas',view:'list',appointmentId:null,search:''};
@@ -911,7 +944,7 @@ const StackAdmin = (() => {
   const select=(name: string,label: string,values: string[],current='')=>`<label class="quote-field">${label}<select name="${name}">${values.map(v=>`<option value="${e(v)}" ${v===current?'selected':''}>${e(name==='estado_cita'&&v==='Agendada'?'Confirmada':v)}</option>`).join('')}</select></label>`;
   const table=(headers: string[],rows: string[])=>rows.length?`<div class="admin-table-wrap"><table class="admin-table"><thead><tr>${headers.map(h=>`<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table></div>`:'<div class="admin-empty">Todavía no hay registros en esta sección.</div>';
   const row=(values: unknown[])=>`<tr>${values.map(v=>`<td>${v}</td>`).join('')}</tr>`;
-  const tabs=[['hoy','Hoy'],['operaciones','Operaciones'],['operacion','Operación'],['inicio','Inicio'],['inventario','Inventario'],['precios','Precios para cotización'],['cotizaciones','Cotizaciones'],['citas','Citas'],['configuracion','Configuración'],['eventos','Eventos']];
+  const tabs=[['hoy','Hoy'],['operaciones','Operaciones'],['operacion','Operación'],['inicio','Inicio'],['inventario','Inventario'],['precios','Precios para cotización'],['cotizaciones','Cotizaciones'],['citas','Citas'],['configuracion','Configuración'],['eventos','Eventos'],['promociones','Promociones']];
   function home(){return `${kpis()}${renderAdminAttention(data!,true,busy)}<div class="admin-tools"><a class="primary" href="#admin/cotizaciones">Atender solicitudes</a><a class="secondary" href="#admin/citas">Abrir agenda</a><a class="secondary" href="#admin/inventario">Ver inventario</a></div>${renderCustomerOpinions(data!.eventos_analitica)}`;}
   function badge(raw: unknown){const value=String(raw || 'Pendiente');const style=['A','Vendido','Aceptada','Visita confirmada','En revisión','En trato','Revisión autorizada','Asistió','Compra concretada','Completada'].includes(value)?'good':['B','Agendada'].includes(value)?'blue':['C','Apartado','Pendiente'].includes(value)?'warn':['Rechazada','No asistió','Compra no concretada','Cancelada'].includes(value)?'bad':'';return `<span class="dash-badge ${style}">${e(value||'Pendiente')}</span>`;}
   const dateKey=(value: string | number | Date | null | undefined)=>new Intl.DateTimeFormat('en-CA',{timeZone:'America/Mexico_City',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(value instanceof Date ? value.getTime() : value || Date.now()));
@@ -1342,8 +1375,9 @@ const StackAdmin = (() => {
     const pendingScheduler=fresh&&(tab==='citas'&&(sub==='nueva'||sub==='bloqueo')?sub:tab==='operacion'&&sub2==='reprogramar'?'reprogramar':'');
     intentHash=location.hash;
     const ops=buildOperations(data),navKey=tab==='operacion'||tab==='cotizaciones'?'operaciones':tab==='inicio'?'hoy':tab;
-    const legacy=!['hoy','operaciones','operacion'].includes(tab);
-    const view=tab==='hoy'?renderToday(data,ops,busy):tab==='operaciones'?renderOperations(ops,opKind,busy):tab==='operacion'?fichaView(ops,sub):(({inicio:home,inventario:inventory,precios:prices,cotizaciones:leads,citas:appointments,configuracion:settings,eventos:events} as Record<string, () => string>)[tab]());
+    const legacy=!['hoy','operaciones','operacion','promociones'].includes(tab);
+    if(tab==='promociones')await promotionsAdmin.load();
+    const view=tab==='hoy'?renderToday(data,ops,busy):tab==='operaciones'?renderOperations(ops,opKind,busy):tab==='operacion'?fichaView(ops,sub):(({inicio:home,inventario:inventory,precios:prices,cotizaciones:leads,citas:appointments,configuracion:settings,eventos:events,promociones:promotionsAdmin.view} as Record<string, () => string>)[tab]());
     root.innerHTML=`<div class="p-shell is-${tab} ${tab==='citas'?'dashboard-calendar':tab==='eventos'?'dashboard-activity':''}">${renderPanelHeader(navKey,activeCount(ops),StackService.mode()==='local')}<main class="p-content dashboard-content"><div class="p-tools-slot"></div>${legacy?`<div class="p-legacy-head"><h1>${title}</h1></div>`:''}<p class="form-error" role="alert">${e(error)}</p><p class="admin-status" role="status">${e(notice)}</p><div class="admin-attention-slot">${['citas','hoy','operaciones','operacion'].includes(tab)?'':renderAdminAttention(data)}</div>${view}</main>${renderTabBar(navKey)}</div>${deleteAppointmentDialog()}${deleteInventoryDialog()}${quickSaleDialog()}${photosDialog()}${closeOperationDialog()}${finishDialog()}`;
     const tools=root.querySelector<HTMLElement>('.admin-tools');if(tools&&!['precios','cotizaciones'].includes(tab))root.querySelector<HTMLElement>('.p-tools-slot')!.append(tools);
     if(tab==='precios'){const upload=root.querySelector<HTMLElement>('.upload-button');if(upload)root.querySelector<HTMLElement>('.p-tools-slot')!.append(upload);}
@@ -1551,6 +1585,7 @@ const StackAdmin = (() => {
 const StackMVP = (() => {
   const C=StackCore, esc=C.escape;
   let items: DataRecord[]=[], ready: Promise<void>;
+  let promos: Promotion[]=[], stopPromotions=()=>{};
   let stockFilter='Todos',catalogFilters:CatalogFilters={},catalogScroll=0,restoreCatalogPosition=false;
   let catalogOptionsOpen=false;
   const catalogStorageKey=`stack_catalog_view_v1_${demo?'demo':'site'}`;
@@ -1663,8 +1698,9 @@ const StackMVP = (() => {
     originalRender(options);
     const footerWhatsApp=query<HTMLAnchorElement>('[data-footer-whatsapp]');
     const footerNumber=String(StackService.config().whatsapp||'').replace(/\D/g,'');
-    const mobileWhatsApp=query<HTMLAnchorElement>('[data-mobile-whatsapp]');if(mobileWhatsApp){mobileWhatsApp.hidden=!/^[0-9]{10,15}$/.test(footerNumber);if(!mobileWhatsApp.hidden)mobileWhatsApp.href=`https://wa.me/${footerNumber}`;}
     const floatWhatsApp=query<HTMLAnchorElement>('[data-float-whatsapp]');if(floatWhatsApp){floatWhatsApp.hidden=!/^[0-9]{10,15}$/.test(footerNumber);if(!floatWhatsApp.hidden)floatWhatsApp.href=`https://wa.me/${footerNumber}`;}
+    // Logo oficial de WhatsApp (public/assets/brand/whatsapp.png); si no carga, queda el ícono anterior.
+    if(floatWhatsApp&&!floatWhatsApp.querySelector('.whatsapp-float-logo')){const logo=new Image();logo.className='whatsapp-float-logo';logo.alt='';logo.width=60;logo.height=60;logo.decoding='async';logo.onload=()=>{if(signal.aborted||floatWhatsApp.querySelector('.whatsapp-float-logo'))return;floatWhatsApp.replaceChildren(logo);floatWhatsApp.classList.add('has-logo');};logo.src='/assets/brand/whatsapp.png';}
     if(footerWhatsApp){footerWhatsApp.hidden=!/^[0-9]{10,15}$/.test(footerNumber);if(!footerWhatsApp.hidden){footerWhatsApp.href=`https://wa.me/${footerNumber}`;query('[data-footer-phone]').textContent=footerNumber.startsWith('52')&&footerNumber.length===12?footerNumber.slice(2).replace(/(\d{2})(\d{4})(\d{4})/,'$1 $2 $3'):`+${footerNumber}`;}}
     const actions=query('.hero-actions');
     actions.innerHTML=`<button class="primary" data-sell>Vender mi equipo ${icon('arrow-right')}</button><a class="secondary" href="#equipos">Comprar un equipo ${icon('arrow-right')}</a>`;
@@ -1696,13 +1732,18 @@ const StackMVP = (() => {
       ? `<div class="mvp-notice site-mode">Vista de prueba · Inventario de muestra y operaciones locales. <a href="#admin">Abrir panel de prueba</a>${demo?' · <a href="/">Volver al catálogo real</a> · <a href="/#admin">Abrir panel administrativo</a>':''}</div>`
       : '';
     query('.hero').insertAdjacentHTML('beforebegin',modeBar);
+    // Tira de promociones sobre el hero: el equipo enlazado solo se ofrece si sigue publicado y disponible.
+    stopPromotions();
+    const promoLink=(id:string|null)=>{const item=id?items.find(i=>i.id===id&&i.estado!=='Vendido'):null;return item?{href:url(item),id:item.id}:null;};
+    query('.hero').insertAdjacentHTML('beforebegin',promotionShowcase(promos,promoLink,imageURL));
+    stopPromotions=initializePromotionShowcase(document.querySelector<HTMLElement>('#page [data-promo-ticker]'),signal);
     const merch=items.filter(p=>p.destacado||p.estado==='Vendido'&&p.mostrar_vendido).slice(0,4);
     if(merch.length)query('.family-strip, .trust-strip').insertAdjacentHTML('afterend',`<section class="merch section-wrap"><div class="section-heading"><div><p class="eyebrow">SELECCIÓN STACK</p><h2>Destacados de STACK.</h2></div></div><div class="merch-grid" data-count="${merch.length}">${merch.map(p=>{const d=map(p);const sold=p.estado==='Vendido';return `<a class="merch-card" href="${url(p)}" data-item-link="${p.id}"><span class="merch-media"><img ${imageAttributes(esc(d.image),'(max-width: 760px) 90vw, 520px')} alt="${esc(d.name)}${StackService.mode()==='local'?', imagen de referencia':''}" loading="lazy"></span><span class="merch-body"><span class="merch-tag">${esc(sold?status(p):p.etiqueta_comercial||'Destacado')}</span><strong class="merch-name">${esc(d.name)}</strong>${d.spec?`<span class="merch-spec">${esc(d.spec)}</span>`:''}<span class="merch-price">${d.price}<small> MXN</small></span><span class="merch-cta">${sold?'Ver detalle':'Ver equipo'} ${icon('arrow-right')}</span></span></a>`;}).join('')}</div></section>`);
     renderIcons();
     motionUI.page(options);
   };
   matchingProducts=()=>selectCatalogProducts(products,{...catalogFilters,query:searchQuery,family:filter,brand:brandFilter,availability:stockFilter});
-  async function refresh(){const nextItems=await StackService.inventory();if(signal.aborted)return [];items=nextItems;products.splice(0,products.length,...items.filter(i=>i.estado!=='Vendido'||i.mostrar_vendido).map(map));render();return items;}
+  async function refresh(){const [nextItems,nextPromos]=await Promise.all([StackService.inventory(),StackService.promotions().catch(()=>[] as Promotion[])]);if(signal.aborted)return [];items=nextItems;promos=nextPromos;products.splice(0,products.length,...items.filter(i=>i.estado!=='Vendido'||i.mostrar_vendido).map(map));render();return items;}
   function navigate(target: string){
     // Browser Back from a product returns to the catalogue, even when the
     // product was opened from a featured item or after scrolling manually.

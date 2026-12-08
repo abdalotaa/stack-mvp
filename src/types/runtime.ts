@@ -11,6 +11,7 @@ export interface LocalDatabase {
   cotizaciones_leads: DataRecord[];
   citas: DataRecord[];
   eventos_analitica: DataRecord[];
+  promociones?: DataRecord[];
   config: Config;
 }
 export interface DisplayProduct {
