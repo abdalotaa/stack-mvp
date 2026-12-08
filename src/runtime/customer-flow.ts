@@ -151,8 +151,53 @@ export function initializeCustomerFlow(service:Service, ready:()=>Promise<void>,
     fieldset.querySelector('[data-memory-output]')!.textContent=value;(fieldset.querySelector(`input[type=hidden][name="${name}"]`) as HTMLInputElement).value=value;
     range?.setAttribute('aria-valuetext',value);
     fieldset.querySelectorAll<HTMLElement>('.memory-stop').forEach((b,k)=>{b.classList.toggle('is-filled',k<=index);b.classList.toggle('is-current',k===index);});
+    updateOfferTeaser();
   }
 
+  // Paso 1: la oferta se ve bloqueada y se "desbloquea" al completar los datos; la cifra real solo aparece en el paso 2.
+  function offerChecklist():{label:string;done:boolean}[]{
+    if(purchase)return [];
+    const list:{label:string;done:boolean}[]=[];
+    if(isTrade())list.push({label:'Equipo de STACK',done:!!draft.inventario_id});
+    if(manual)return [...list,{label:'Tipo de equipo',done:!!draft.familia},{label:'Modelo',done:!!String(draft.modelo||'').trim()},{label:'Estado',done:!!draft.clasificacion}];
+    list.push({label:'Modelo',done:!!selection});
+    if(selection){
+      const family=service.config().familias[selection.familia]||{};
+      if(capacityOptions(selection).length>1)list.push({label:'Almacenamiento',done:!!draft.capacidad});
+      if(family.ram&&ramOptions(selection,String(draft.capacidad||'')).length>1)list.push({label:'Memoria RAM',done:!!draft.ram});
+      if(draft.capacidad&&configurationOptions(selection,String(draft.capacidad),String(draft.ram||'')).length>1)list.push({label:'Configuración',done:!!draft.configuracion});
+    }else list.push({label:'Almacenamiento',done:false});
+    list.push({label:'Estado',done:!!draft.clasificacion});
+    return list;
+  }
+  const lockIcon='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
+  const unlockIcon='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 7.5-2"/></svg>';
+  const checkIcon='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>';
+  function teaserState(){
+    const list=offerChecklist(),missing=list.filter(i=>!i.done).length,ready=missing===0;
+    const status=ready?(manual?'Listo. Un asesor valora tu equipo en la visita.':'Tu oferta está lista.'):`Te ${missing===1?'falta 1 dato':`faltan ${missing} datos`} para verla.`;
+    return {list,missing,ready,status,label:manual?'Continuar':'Ver mi oferta',eyebrow:isTrade()?'TU EQUIPO A CUENTA':'TU OFERTA'};
+  }
+  let teaserWasReady=false;
+  function offerTeaser(){
+    const t=teaserState(),arrow='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg>';
+    const amount=manual?`<p class="offer-teaser-manual">Lo valora un asesor de STACK al revisar tu equipo.</p>`:`<div class="offer-teaser-amount" aria-hidden="true"><span class="offer-teaser-blur">$8,450</span><span class="offer-teaser-lock">${t.ready?unlockIcon:lockIcon}</span></div>`;
+    return `<aside class="offer-teaser${t.ready?' is-ready':''}" aria-labelledby="offer-teaser-title" data-offer-teaser><p class="offer-teaser-eyebrow" id="offer-teaser-title">${t.eyebrow}</p>${amount}<p class="offer-teaser-status" role="status">${e(t.status)}</p><ol class="offer-teaser-meter" aria-hidden="true">${t.list.map(i=>`<li class="${i.done?'is-done':''}"></li>`).join('')}</ol><ul class="offer-teaser-list">${t.list.map(i=>`<li class="${i.done?'is-done':''}"><span class="offer-teaser-check">${i.done?checkIcon:''}</span>${e(i.label)}<span class="sr-only">${i.done?': listo':': pendiente'}</span></li>`).join('')}</ul>${error?`<p class="offer-teaser-error" role="alert">${e(error)}</p>`:''}<button class="primary offer-teaser-cta" form="customer-form" ${busy?'disabled':''}>${busy?'Un momento…':`${t.label}${arrow}`}</button><p class="offer-teaser-note">Sin compromiso. Todavía no envías tus datos.</p></aside>`;
+  }
+  function offerMini(){
+    const t=teaserState();
+    // En celular es la pieza más visible del paso: tocarla también envía, igual que el botón.
+    const status=t.ready&&!manual?'¡Tu oferta está lista!':t.status,hint=t.ready?(manual?'Toca para continuar':'Toca para verla'):'Complétalos y la desbloqueas';
+    return `<button type="submit" class="offer-mini${t.ready?' is-ready':''}" data-offer-mini tabindex="-1" aria-hidden="true" ${busy?'disabled':''}>${manual?'':`<span class="offer-mini-amount"><span class="offer-teaser-blur">$8,450</span><span class="offer-mini-lock">${t.ready?unlockIcon:lockIcon}</span></span>`}<span class="offer-mini-text"><small>${t.eyebrow}</small><strong>${e(status)}</strong><span class="offer-mini-meter">${t.list.map(i=>`<i class="${i.done?'is-done':''}"></i>`).join('')}</span><em>${hint}</em></span></button>`;
+  }
+  function updateOfferTeaser(){
+    if(step!==1||purchase||feedback)return;
+    const ready=teaserState().ready,teaser=root.querySelector('[data-offer-teaser]'),mini=root.querySelector('[data-offer-mini]');
+    if(teaser)teaser.outerHTML=offerTeaser();if(mini)mini.outerHTML=offerMini();
+    const primary=root.querySelector<HTMLButtonElement>('#customer-form .quote-actions .primary');if(primary&&!busy)primary.textContent=teaserState().label;
+    if(ready&&!teaserWasReady&&!matchMedia('(prefers-reduced-motion: reduce)').matches)root.querySelectorAll('[data-offer-teaser],[data-offer-mini]').forEach(n=>n.classList.add('just-ready'));
+    teaserWasReady=ready;
+  }
   function exchangeBanner(){
     const item=inventory.find(i=>i.id===draft.inventario_id),mine=customerEquipmentView(draft).label;
     return `<div class="trade-exchange" role="group" aria-label="Resumen de tu intercambio"><div class="tx-side"><small>Entregas</small><strong>${mine?e(mine):'Tu equipo actual'}</strong></div><span class="tx-arrow" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h17m-4-4 4 4-4 4M21 16H4m4-4-4 4 4 4"/></svg></span><div class="tx-side tx-next"><small>Recibes</small><strong>${item?e(item.modelo):'Tu próximo equipo'}</strong>${item?`<span>${C.money(item.precio_publicacion)} MXN</span>`:''}</div></div>`;
@@ -160,7 +205,8 @@ export function initializeCustomerFlow(service:Service, ready:()=>Promise<void>,
   const conditionLabel=(g:string)=>({A:'A · Excelente',B:'B · Buena',C:'C · Con desgaste'} as Record<string,string>)[g]||g||'';
   function equipment(){
     if(purchase)return `<h1 id="quote-heading" tabindex="-1">Tu próximo equipo.</h1><p class="quote-intro">Revisa tu selección y elige cuándo te gustaría visitarnos.</p>${selectedEquipment()}<form id="customer-form">${buttons('Elegir mi visita',false)}</form>`;
-    return `<h1 id="quote-heading" tabindex="-1">${isTrade()?'Tu próximo equipo empieza aquí.':'Cuéntanos qué equipo tienes.'}</h1><p class="quote-intro">${isTrade()?'Elige el que quieres y dinos cuál entregas a cuenta.':'Elige el modelo y su condición para conocer un estimado.'}</p><form id="customer-form">${isTrade()?`<fieldset class="quote-group"><legend>Equipo de STACK</legend>${picker()}</fieldset>`:''}<fieldset class="quote-group"><legend>${isTrade()?'Equipo que entregas':'Equipo que quieres vender'}</legend>${deviceFields()}<p class="quote-help device-review-note">${['Juegos','Accesorios'].includes(draft.familia)?'El funcionamiento, la edición, la compatibilidad y los accesorios se revisan en persona.':'La batería, el funcionamiento y los accesorios se revisan en persona.'} El estimado está sujeto a esa revisión.</p></fieldset>${buttons('Ver oferta y elegir visita',false)}</form>`;
+    teaserWasReady=teaserState().ready;
+    return `<h1 id="quote-heading" tabindex="-1">${isTrade()?'Tu próximo equipo empieza aquí.':'Cuéntanos qué equipo tienes.'}</h1><p class="quote-intro">${isTrade()?'Elige el que quieres y dinos cuál entregas a cuenta. Al terminar verás cuánto vale el tuyo.':'Tres datos y verás cuánto te ofrecemos por tu equipo.'}</p><div class="offer-layout"><form id="customer-form">${isTrade()?`<fieldset class="quote-group"><legend>Equipo de STACK</legend>${picker()}</fieldset>`:''}<fieldset class="quote-group"><legend>${isTrade()?'Equipo que entregas':'Equipo que quieres vender'}</legend>${deviceFields()}<p class="quote-help device-review-note">${['Juegos','Accesorios'].includes(draft.familia)?'El funcionamiento, la edición, la compatibilidad y los accesorios se revisan en persona.':'La batería, el funcionamiento y los accesorios se revisan en persona.'} El estimado está sujeto a esa revisión.</p></fieldset>${buttons(teaserState().label,false).replace('<div class="quote-actions">',`<div class="quote-actions">${offerMini()}`)}</form>${offerTeaser()}</div>`;
   }
   function selectedEquipment(){
     const item=purchase||inventory.find(i=>i.id===draft.inventario_id);
@@ -173,13 +219,37 @@ export function initializeCustomerFlow(service:Service, ready:()=>Promise<void>,
   function contactFields(){
     return `<div class="visit-contact"><h2>Tus datos</h2><div class="quote-fields">${field('nombre','Tu nombre','text','required maxlength="100" autocomplete="name"')}${field('whatsapp','WhatsApp','tel','required maxlength="22" autocomplete="tel" inputmode="tel" pattern="[+0-9&#32;\\(\\)\\-]{10,22}"')}</div><label class="quote-check"><input name="consentimiento" type="checkbox" required ${busy?'disabled':''} ${draft.consentimiento?'checked':''}><span>Acepto el <a href="#privacidad" target="_blank" rel="noopener">aviso de privacidad y las condiciones</a>.</span></label></div>`;
   }
+  /** Cifras de la oferta con el ajuste del lugar elegido; null si no hay monto que mostrar. */
+  function offerFigures(){
+    if(purchase||!estimate?.monto_oferta_preliminar)return null;
+    const c=service.config(),base=Number(estimate.monto_oferta_preliminar),adjustment=place==='Tienda STACK'?0:Number(c.ajuste_plaza),total=base-adjustment,item=inventory.find(i=>i.id===draft.inventario_id),trade=draft.preferencia==='Trade-In'&&item?item:null;
+    return {c,base,adjustment,total,trade,difference:trade?C.diferencia(total,trade.precio_publicacion,c.bonificacion_trade_in):0};
+  }
   function amounts(){
-    if(purchase||!estimate?.monto_oferta_preliminar)return '';
-    const c=service.config(),base=Number(estimate.monto_oferta_preliminar),adjustment=place==='Tienda STACK'?0:Number(c.ajuste_plaza),total=base-adjustment,item=inventory.find(i=>i.id===draft.inventario_id),trade=draft.preferencia==='Trade-In'&&item;
+    const f=offerFigures();if(!f)return '';
+    const {c,base,adjustment,total,trade,difference}=f;
     if(total<=0)return `<aside class="quote-mini-summary"><strong>Valor por confirmar</strong><p>${advisorMessage} Puedes elegir Tienda STACK para consultar el estimado sin ajuste por entrega.</p></aside>`;
     const row=(label:string,value:number)=>`<div><dt>${label}</dt><dd>${C.money(value)} MXN</dd></div>`;
-    const difference=trade?C.diferencia(total,item.precio_publicacion,c.bonificacion_trade_in):0;
-    return `<dl class="quote-money-breakdown">${trade?row('Precio del equipo',item.precio_publicacion):''}${row('Oferta preliminar por tu equipo',total)}${trade?row(difference>=0?'Diferencia estimada a pagar':'Saldo estimado a tu favor',Math.abs(difference)):''}</dl><details class="visit-calculation"><summary>Ver cálculo de la oferta</summary><dl>${row('Oferta base',base)}${row('Ajuste por entrega',-adjustment)}${trade&&Number(c.bonificacion_trade_in)>0?row(`Bonificación Trade-In (${c.bonificacion_trade_in}%)`,total*Number(c.bonificacion_trade_in)/100):''}</dl></details>`;
+    const note=`${adjustment?`Incluye ajuste por entrega en ${e(place)} · `:''}Montos preliminares: se confirman al revisar tu equipo.`;
+    const hero=trade?tradeHero(trade,total,difference,note):`<div class="offer-hero"><p class="offer-hero-label">Te ofrecemos</p><p class="offer-hero-amount">${C.money(total)}<small>MXN</small></p><p class="offer-hero-note">${note}</p></div>`;
+    return `${hero}<details class="visit-calculation"><summary>Ver cálculo de la oferta</summary><dl>${row('Oferta base',base)}${row('Ajuste por entrega',-adjustment)}${trade&&Number(c.bonificacion_trade_in)>0?row(`Bonificación Trade-In (${c.bonificacion_trade_in}%)`,total*Number(c.bonificacion_trade_in)/100):''}</dl></details>`;
+  }
+  /** Trade-In: el resultado (qué recibes y qué pagas) va primero; la cuenta que lo explica, debajo. */
+  function tradeHero(item:DataRecord,credit:number,difference:number,note:string){
+    const mine=customerEquipmentView(draft).label||'Tu equipo',price=Number(item.precio_publicacion),amount=Math.abs(difference),bonus=Math.round((price-difference-credit)*100)/100;
+    const outcome=difference<0
+      ?`<p class="trade-outcome-kicker">Recibes</p><p class="trade-outcome-item">${e(item.modelo)}</p><p class="trade-outcome-plus">y además</p><p class="offer-hero-amount">${C.money(amount)}<small>MXN</small></p><p class="trade-outcome-sub">a tu favor</p>`
+      :difference===0
+        ?`<p class="trade-outcome-kicker">Recibes</p><p class="trade-outcome-item">${e(item.modelo)}</p><p class="trade-outcome-sub">sin pagar diferencia</p>`
+        :`<p class="trade-outcome-kicker">Te llevas</p><p class="trade-outcome-item">${e(item.modelo)}</p><p class="trade-outcome-plus">pagando solo</p><p class="offer-hero-amount">${C.money(amount)}<small>MXN</small></p>`;
+    const line=(label:string,value:string,cls='')=>`<div${cls?` class="${cls}"`:''}><dt>${label}</dt><dd>${value}</dd></div>`;
+    return `<div class="offer-hero is-trade ${difference<0?'is-favor':'is-pay'}"><p class="offer-hero-label">Tu intercambio</p>${outcome}<dl class="trade-equation">${line(`Tu ${e(mine)} vale`,C.money(credit))}${bonus>0?line('Bonificación Trade-In',`+${C.money(bonus)}`):''}${line(`${e(item.modelo)} cuesta`,`−${C.money(price)}`)}${line(difference<0?'Te damos':difference>0?'Pagas':'Diferencia',C.money(amount),'is-total')}</dl><p class="offer-hero-note">${note}</p></div>`;
+  }
+  /** Barra fija en celular: la oferta acompaña al cliente mientras elige día y deja sus datos. */
+  function offerSticky(){
+    const f=offerFigures();if(!f||f.total<=0)return '';
+    if(f.trade){const favor=f.difference<0,amount=Math.abs(f.difference);return f.difference===0?`<p class="offer-sticky-label">Recibes<small>${e(f.trade.modelo)} · sin pagar diferencia</small></p>`:`<p class="offer-sticky-label">${favor?'Recibes':'Pagas solo'}<small>${favor?`${e(f.trade.modelo)} y además`:`y te llevas ${e(f.trade.modelo)}`}</small></p><p class="offer-sticky-amount">${favor?'+':''}${C.money(amount)}<small>MXN</small></p>`;}
+    return `<p class="offer-sticky-label">Te ofrecemos<small>Oferta preliminar</small></p><p class="offer-sticky-amount">${C.money(f.total)}<small>MXN</small></p>`;
   }
   function purchaseAlternative(){
     if(purchase||draft.preferencia!=='Trade-In'||!draft.inventario_id)return '';
@@ -187,7 +257,7 @@ export function initializeCustomerFlow(service:Service, ready:()=>Promise<void>,
     return `<div class="trade-purchase-alternative"><button type="button" class="secondary purchase-only-button" data-purchase-only>Solo comprar el dispositivo</button><small>Precio completo: ${C.money(item.precio_publicacion)} MXN, sin entregar tu equipo.</small></div>`;
   }
   function agenda(){
-    const c=service.config();return `<h1 id="quote-heading" tabindex="-1">Tu visita, en un vistazo.</h1><p class="quote-intro">Elige un horario estimado. STACK te contactará para confirmarlo o acordar un cambio.</p><form id="customer-form" class="visit-layout"><section class="visit-schedule" aria-label="Fecha y horario"><div class="quote-fields"><label class="quote-field">Lugar<select name="lugar" required ${busy&&!availabilityBusy?'disabled':''}>${c.lugares.map(v=>`<option value="${e(v)}" ${place===v?'selected':''}>${e(v)}</option>`).join('')}</select></label>${purchase||isTrade()?'':select('preferencia','¿Cómo quieres recibir el valor?',['Efectivo','Transferencia','Trade-In'])}</div><div class="visit-select-target">${!purchase&&draft.preferencia==='Trade-In'&&!draft.inventario_id?picker():''}</div><div class="visit-calendar-layout">${calendar()}</div><p class="quote-help visit-address">${place==='Tienda STACK'?e(c.direccion||'STACK confirmará la dirección antes de tu visita.'):e(place)} · ${c.duracion_cita} minutos aproximadamente.</p></section><aside class="visit-summary" aria-label="Tu equipo y oferta"><div data-selected-equipment>${selectedEquipment()}</div><div data-offer-calculation>${purchase?'':estimate?.monto_oferta_preliminar?amounts():offerSummary()}</div><div data-trade-alternative>${purchaseAlternative()}</div>${contactFields()}<p class="visit-confirmation-note">Horario y disponibilidad sujetos a confirmación. ${purchase?'La compra se acuerda con STACK.':estimate?.monto_oferta_preliminar?'Oferta preliminar sujeta a revisión presencial, válida por 24 horas desde el envío.':'Un asesor de STACK confirmará la valoración después de revisar tu producto.'}</p>${buttons('Solicitar mi visita')} ${!purchase&&estimate?.monto_oferta_preliminar?'<button type="button" class="quote-edit" data-feedback>El estimado no me funciona</button>':''}</aside></form>`;
+    const c=service.config();return `<h1 id="quote-heading" tabindex="-1">Tu visita, en un vistazo.</h1><p class="quote-intro">Elige un horario estimado. STACK te contactará para confirmarlo o acordar un cambio.</p><form id="customer-form" class="visit-layout"><div class="offer-sticky" data-offer-sticky aria-hidden="true">${offerSticky()}</div><section class="visit-schedule" aria-label="Fecha y horario"><div class="quote-fields"><label class="quote-field">Lugar<select name="lugar" required ${busy&&!availabilityBusy?'disabled':''}>${c.lugares.map(v=>`<option value="${e(v)}" ${place===v?'selected':''}>${e(v)}</option>`).join('')}</select></label>${purchase||isTrade()?'':select('preferencia','¿Cómo quieres recibir el valor?',['Efectivo','Transferencia','Trade-In'])}</div><div class="visit-select-target">${!purchase&&draft.preferencia==='Trade-In'&&!draft.inventario_id?picker():''}</div><div class="visit-calendar-layout">${calendar()}</div><p class="quote-help visit-address">${place==='Tienda STACK'?e(c.direccion||'STACK confirmará la dirección antes de tu visita.'):e(place)} · ${c.duracion_cita} minutos aproximadamente.</p></section><aside class="visit-summary" aria-label="Tu equipo y oferta"><div data-offer-calculation>${purchase?'':estimate?.monto_oferta_preliminar?amounts():offerSummary()}</div><div data-selected-equipment>${selectedEquipment()}</div><div data-trade-alternative>${purchaseAlternative()}</div>${contactFields()}<p class="visit-confirmation-note">Horario y disponibilidad sujetos a confirmación. ${purchase?'La compra se acuerda con STACK.':estimate?.monto_oferta_preliminar?'Oferta preliminar sujeta a revisión presencial, válida por 24 horas desde el envío.':'Un asesor de STACK confirmará la valoración después de revisar tu producto.'}</p>${buttons('Solicitar mi visita')} ${!purchase&&estimate?.monto_oferta_preliminar?'<button type="button" class="quote-edit" data-feedback>El estimado no me funciona</button>':''}</aside></form>`;
   }
   function updateAgenda(){
     if(step!==4||!root.querySelector('.visit-layout')){render();return;}
@@ -199,9 +269,11 @@ export function initializeCustomerFlow(service:Service, ready:()=>Promise<void>,
     replace('[data-selected-equipment]',selectedEquipment());
     replace('[data-offer-calculation]',purchase?'':estimate?.monto_oferta_preliminar?amounts():offerSummary());
     replace('[data-trade-alternative]',purchaseAlternative());
+    replace('[data-offer-sticky]',offerSticky());
     replace('.visit-select-target',!purchase&&draft.preferencia==='Trade-In'&&!draft.inventario_id?picker():'');
     const address=root.querySelector<HTMLElement>('.visit-address');if(address)address.textContent=`${place==='Tienda STACK'?service.config().direccion||'STACK confirmará la dirección antes de tu visita.':place} · ${service.config().duracion_cita} minutos aproximadamente.`;
-    if(focusAttribute)root.querySelector<HTMLElement>(`[${focusAttribute}="${focusValue||''}"]:not(:disabled)`)?.focus({preventScroll:true});
+    if(focusAttribute)[...root.querySelectorAll<HTMLElement>(`[${focusAttribute}="${focusValue||''}"]:not(:disabled)`)].find(n=>n.offsetParent!==null)?.focus({preventScroll:true});
+    centerDayStrip();watchOfferHero();
     const message=root.querySelector<HTMLElement>('.quote-content>.form-error');if(message)message.textContent=error;
     const submit=root.querySelector<HTMLButtonElement>('#customer-form .quote-actions .primary');if(submit)submit.disabled=busy;
   }
@@ -216,7 +288,7 @@ export function initializeCustomerFlow(service:Service, ready:()=>Promise<void>,
   }
   function render(previous=step,entering=false,forced=0){
     if(signal.aborted)return;const phases=[['1','Tu equipo'],['4','Tu visita']];
-    const html=()=>`<div class="quote-wrap customer-guided two-step ${step===4?'is-visit':''} ${purchase?'is-purchase':isTrade()?'is-trade':''}"><a class="quote-exit" href="#equipos">← Volver al catálogo</a><div class="quote-topline"><p class="eyebrow">${purchase?'COMPRAR UN EQUIPO':isTrade()?'TRADE IN · INTERCAMBIO':'VENDER MI EQUIPO'}</p><span>Paso ${step===1?1:2} de 2</span></div><ol class="quote-progress">${phases.map(([value,label])=>`<li class="${Number(value)<=step?'reached':''}" ${Number(value)===step?'aria-current="step"':''}><span>${label}</span></li>`).join('')}</ol>${restored?'<p class="quote-resume" role="status">Recuperamos tu avance en esta pestaña. Revisa tus datos y vuelve a aceptar el aviso antes de enviar. <button type="button" data-restart>Empezar de nuevo</button></p>':''}<div class="quote-content">${feedback?feedbackForm():step===1?equipment():agenda()}<p class="form-error" role="alert">${e(error)}</p></div><p class="quote-session-note">${storageAvailable?'Tu avance se conserva en esta pestaña durante 24 horas.':'Tu avance se conserva mientras mantengas esta página abierta.'} La solicitud se envía al completar el último paso.${service.mode()==='local'?' Vista de prueba: no se envía a STACK.':service.config().version_privacidad.startsWith('mock-')?' (ESTO ES UN MOCK) · Entorno de prueba sin validez comercial.':''}</p></div>`;
+    const html=()=>`<div class="quote-wrap customer-guided two-step ${step===4?'is-visit':''} ${step===1&&!purchase&&!feedback?'has-teaser':''} ${purchase?'is-purchase':isTrade()?'is-trade':''}"><a class="quote-exit" href="#equipos">← Volver al catálogo</a><div class="quote-topline"><p class="eyebrow">${purchase?'COMPRAR UN EQUIPO':isTrade()?'TRADE IN · INTERCAMBIO':'VENDER MI EQUIPO'}</p><span>Paso ${step===1?1:2} de 2</span></div><ol class="quote-progress">${phases.map(([value,label])=>`<li class="${Number(value)<=step?'reached':''}" ${Number(value)===step?'aria-current="step"':''}><span>${label}</span></li>`).join('')}</ol>${restored?'<p class="quote-resume" role="status">Recuperamos tu avance en esta pestaña. Revisa tus datos y vuelve a aceptar el aviso antes de enviar. <button type="button" data-restart>Empezar de nuevo</button></p>':''}<div class="quote-content">${feedback?feedbackForm():step===1?equipment():agenda()}<p class="form-error" role="alert">${e(error)}</p></div><p class="quote-session-note">${storageAvailable?'Tu avance se conserva en esta pestaña durante 24 horas.':'Tu avance se conserva mientras mantengas esta página abierta.'} La solicitud se envía al completar el último paso.${service.mode()==='local'?' Vista de prueba: no se envía a STACK.':service.config().version_privacidad.startsWith('mock-')?' (ESTO ES UN MOCK) · Entorno de prueba sin validez comercial.':''}</p></div>`;
     const direction=forced||(previous!==step?(step>previous?1:-1):0);
     const apply=()=>{
       const focused=document.activeElement as HTMLInputElement|null,name=!direction&&focused&&root.contains(focused)?focused.name:null;
@@ -256,13 +328,34 @@ export function initializeCustomerFlow(service:Service, ready:()=>Promise<void>,
       const text=state==='free'?`${free.length} horario${free.length===1?'':'s'} libre${free.length===1?'':'s'}`:state==='full'?'sin horarios libres':state==='closed'?'sin atención':'fecha pasada';
       return `<button type="button" class="cal-day is-${state}${selected?' is-selected':''}" data-cal-day="${day}" ${state==='free'?'':'disabled'} aria-pressed="${selected}" aria-label="${i+1} de ${label}, ${text}"><span>${i+1}</span>${state==='free'?`<i aria-hidden="true">${free.length}</i>`:''}</button>`;
     })].join('');
+    // Celular: tira horizontal con los días que quedan del mes (sin los días sin atención).
+    const weekday=new Intl.DateTimeFormat('es-MX',{weekday:'short',timeZone:'UTC'});
+    const chips=Array.from({length:total},(_,i)=>`${m}-${String(i+1).padStart(2,'0')}`).filter(day=>day>=today&&c.dias_abiertos.includes(new Date(`${day}T12:00:00-06:00`).getUTCDay())).map(day=>{
+      const free=map[day]||[],state=free.length?'free':'full',selected=day===date,n=Number(day.slice(8)),wd=weekday.format(new Date(`${day}T12:00:00Z`)).replace('.','');
+      return `<button type="button" class="cal-chip is-${state}${selected?' is-selected':''}" data-cal-day="${day}" ${state==='free'?'':'disabled'} aria-pressed="${selected}" aria-label="${wd} ${n} de ${label}, ${state==='free'?`${free.length} horario${free.length===1?'':'s'} libre${free.length===1?'':'s'}`:'sin horarios libres'}"><small>${e(wd)}</small><strong>${n}</strong><i>${state==='free'?`${free.length} libre${free.length===1?'':'s'}`:'Lleno'}</i></button>`;
+    }).join('');
+    const strip=`<div class="cal-strip" role="group" aria-label="Días de ${e(label)}">${chips||'<p class="quote-help">No quedan días con atención este mes. Usa la flecha para ver el siguiente.</p>'}</div>`;
     const slotsFor=date&&date.startsWith(m)?(map[date]||[]):null;
     const heading=date?new Intl.DateTimeFormat('es-MX',{weekday:'long',day:'numeric',month:'long',timeZone:'UTC'}).format(new Date(`${date}T12:00:00Z`)):'';
     const times=slotsFor===null?(date&&!busy?'':''):c.horarios.map((t:string)=>slotsFor.includes(t)
       ?`<button type="button" class="cal-slot${draft.horario===t?' is-selected':''}" data-cal-slot="${t}" aria-pressed="${draft.horario===t}">${t}</button>`
       :`<button type="button" class="cal-slot is-blocked" disabled title="No disponible"><span>${t}</span></button>`).join('');
     const slotsPanel=date&&slotsFor!==null?`<div class="cal-slots" aria-live="polite"><h3>Horario estimado · <span>${e(heading)}</span></h3><div class="cal-slot-grid">${times}</div>${draft.horario&&slotsFor.includes(draft.horario)?`<p class="cal-picked" role="status">Horario solicitado: <strong>${e(heading)} · ${e(draft.horario)}</strong></p>`:''}${slotsFor.length?'':'<p class="quote-help">Este día ya no tiene horarios libres.</p><button type="button" class="secondary" data-next-date>Buscar el siguiente día disponible</button>'}</div>`:`<div class="cal-slots is-idle"><p class="quote-help">${busy?'Consultando disponibilidad…':'Elige un día con horarios libres para ver las horas.'}</p>${!busy&&!Object.values(map).some(v=>v.length)?'<button type="button" class="secondary" data-next-date>Buscar el siguiente día disponible</button>':''}</div>`;
-    return `<button type="button" class="secondary cal-first" data-first-slot ${busy?'disabled':''}>Elegir el primer horario libre</button><div class="visit-calendar${busy?' is-busy':''}"><div class="cal-head"><button type="button" class="cal-nav" data-cal-month="-1" aria-label="Mes anterior" ${canPrev&&!busy?'':'disabled'}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg></button><strong class="cal-title">${e(label)}</strong><button type="button" class="cal-nav" data-cal-month="1" aria-label="Mes siguiente" ${canNext&&!busy?'':'disabled'}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button></div><div class="cal-grid" role="group" aria-label="Días del mes">${['L','M','M','J','V','S','D'].map(d=>`<span class="cal-dow" aria-hidden="true">${d}</span>`).join('')}${cells}</div><ul class="cal-legend" aria-label="Leyenda"><li><i class="lg-free"></i>Con horarios libres</li><li><i class="lg-full"></i>Completo</li><li><i class="lg-closed"></i>Sin atención</li></ul></div>${slotsPanel}<input type="hidden" name="fecha" value="${e(date)}"><input type="hidden" name="horario" value="${e(draft.horario||'')}">`;
+    return `<button type="button" class="secondary cal-first" data-first-slot ${busy?'disabled':''}>Elegir el primer horario libre</button><div class="visit-calendar${busy?' is-busy':''}"><div class="cal-head"><button type="button" class="cal-nav" data-cal-month="-1" aria-label="Mes anterior" ${canPrev&&!busy?'':'disabled'}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg></button><strong class="cal-title">${e(label)}</strong><button type="button" class="cal-nav" data-cal-month="1" aria-label="Mes siguiente" ${canNext&&!busy?'':'disabled'}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button></div>${strip}<div class="cal-grid" role="group" aria-label="Días del mes">${['L','M','M','J','V','S','D'].map(d=>`<span class="cal-dow" aria-hidden="true">${d}</span>`).join('')}${cells}</div><ul class="cal-legend" aria-label="Leyenda"><li><i class="lg-free"></i>Con horarios libres</li><li><i class="lg-full"></i>Completo</li><li><i class="lg-closed"></i>Sin atención</li></ul></div>${slotsPanel}<input type="hidden" name="fecha" value="${e(date)}"><input type="hidden" name="horario" value="${e(draft.horario||'')}">`;
+  }
+  // La barra fija se retira cuando la tarjeta grande de la oferta ya está a la vista.
+  let heroObserver:IntersectionObserver|undefined;
+  function watchOfferHero(){
+    heroObserver?.disconnect();
+    const hero=root.querySelector('.offer-hero'),bar=root.querySelector<HTMLElement>('[data-offer-sticky]');
+    if(!hero||!bar||typeof IntersectionObserver==='undefined')return;
+    heroObserver=new IntersectionObserver(([entry])=>bar.classList.toggle('is-covered',entry.isIntersecting),{rootMargin:'-120px 0px 0px 0px'});
+    heroObserver.observe(hero);
+  }
+  signal.addEventListener('abort',()=>heroObserver?.disconnect(),{once:true});
+  function centerDayStrip(){
+    const strip=root.querySelector<HTMLElement>('.cal-strip'),chip=strip?.querySelector<HTMLElement>('.cal-chip.is-selected');
+    if(strip&&chip&&strip.offsetParent!==null)strip.scrollLeft=chip.offsetLeft-strip.offsetLeft-(strip.clientWidth-chip.clientWidth)/2;
   }
   async function pickFirst(){
     const version=++slotsVersion;busy=true;availabilityBusy=true;updateAgenda();
@@ -301,7 +394,7 @@ export function initializeCustomerFlow(service:Service, ready:()=>Promise<void>,
   const formatPhone=(v:string)=>{const d=v.replace(/\D/g,'');if(d.length>10)return v;return d.length<=2?d:d.length<=6?`${d.slice(0,2)} ${d.slice(2)}`:`${d.slice(0,2)} ${d.slice(2,6)} ${d.slice(6)}`;};
   function showFieldError(el:HTMLInputElement){const host=el.closest('label,.quote-field')||el.parentElement;if(!host)return;host.querySelector('.field-error')?.remove();if(el.checkValidity()){el.removeAttribute('aria-invalid');return;}el.setAttribute('aria-invalid','true');const message=document.createElement('small');message.className='field-error';message.setAttribute('role','alert');message.textContent=el.validationMessage;host.append(message);}
   root.addEventListener('focusout',event=>{const el=event.target as HTMLInputElement;if(!el.form||el.form.id!=='customer-form'||!el.name||el.type==='hidden'||el.type==='radio'||el.type==='checkbox')return;showFieldError(el);},{signal});
-  root.addEventListener('input',event=>{const target=event.target as HTMLInputElement;if(target.name==='whatsapp'&&target.type==='tel'&&!target.value.trim().startsWith('+')&&target.selectionStart===target.value.length)target.value=formatPhone(target.value);if(target.getAttribute&&target.getAttribute('aria-invalid')==='true')showFieldError(target);if(target.name==='modelo_busqueda'){selQuery=target.value;clearTimeout(searchTimer);searchTimer=setTimeout(()=>{void runSearch();},250);return;}if(target.dataset?.memory){setMemory(target.dataset.memory,JSON.parse(target.dataset.options||'[]')[Number(target.value)]||'',false);return;}if(target.name){draft[target.name]=target.type==='checkbox'?target.checked:target.value;save();}},{signal});
+  root.addEventListener('input',event=>{const target=event.target as HTMLInputElement;if(target.name==='whatsapp'&&target.type==='tel'&&!target.value.trim().startsWith('+')&&target.selectionStart===target.value.length)target.value=formatPhone(target.value);if(target.getAttribute&&target.getAttribute('aria-invalid')==='true')showFieldError(target);if(target.name==='modelo_busqueda'){selQuery=target.value;clearTimeout(searchTimer);searchTimer=setTimeout(()=>{void runSearch();},250);return;}if(target.dataset?.memory){setMemory(target.dataset.memory,JSON.parse(target.dataset.options||'[]')[Number(target.value)]||'',false);return;}if(target.name){draft[target.name]=target.type==='checkbox'?target.checked:target.value;save();if(target.name==='modelo')updateOfferTeaser();}},{signal});
   root.addEventListener('change',async event=>{
     const target=event.target as HTMLInputElement;const form=target.closest('form');if(!form||(busy&&!(availabilityBusy&&['fecha','lugar'].includes(target.name))))return;capture(form);
     if(target.dataset.memory){setMemory(target.dataset.memory,JSON.parse(target.dataset.options||'[]')[Number(target.value)]||'',true);return;}
@@ -310,7 +403,7 @@ export function initializeCustomerFlow(service:Service, ready:()=>Promise<void>,
     if(['fecha','lugar'].includes(target.name)){date=draft.fecha||date;place=draft.lugar||place;draft.horario='';await refreshSlots();}
     if(target.name==='preferencia'){track('forma_pago_preferida',{preferencia_pago:draft.preferencia});tradeIn=draft.preferencia==='Trade-In';if(tradeIn)track('trade_in_seleccionado');if(!tradeIn)delete draft.inventario_id;updateAgenda();}
     if(target.name==='inventario_id'){if(step===4)updateAgenda();else{const preview=root.querySelector('[data-picker-preview]'),item=inventory.find(i=>i.id===draft.inventario_id);if(preview)preview.innerHTML=item?productPreview(item,service.config()):'';}}
-    if(target.name==='tiene_oferta_externa')render();save();
+    if(target.name==='tiene_oferta_externa')render();save();updateOfferTeaser();
   },{signal});
   root.addEventListener('click',async event=>{
     const target=(event.target as Element).closest<HTMLElement>('button');if(!target)return;

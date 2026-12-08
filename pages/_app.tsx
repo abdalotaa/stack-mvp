@@ -18,6 +18,7 @@ import '../src/styles/brand-identity.css';
 import '../src/styles/panel.css';
 import '../src/styles/device-selector.css';
 import '../src/styles/admin-auth.css';
+import '../src/styles/offer-focus.css';
 
 // One family for the whole brand: the logo and the social pieces are set in Montserrat.
 const brandFont = Montserrat({ subsets: ['latin'], display: 'swap' });
